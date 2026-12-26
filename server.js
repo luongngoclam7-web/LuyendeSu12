@@ -5,7 +5,7 @@ const PASS = process.env.ADMIN_PASS || crypto.randomBytes(5).toString('hex');
 const FILE = path.join(__dirname, 'data.json');
 const uid = () => crypto.randomBytes(8).toString('hex');
 const pin6 = () => String(crypto.randomInt(100000, 1000000));
-const COLS = ['classes', 'students', 'questions', 'exams', 'attempts', 'courses', 'contents'];
+const COLS = ['classes', 'students', 'questions', 'exams', 'attempts', 'courses', 'contents', 'folders'];
 
 // Có 2 biến UPSTASH_... thì lưu dữ liệu trên Upstash, không thì lưu vào data.json
 const URL_ = process.env.UPSTASH_REDIS_REST_URL, KEY = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -18,7 +18,7 @@ let db = { sessions: {} };
 async function load() {
   // Đọc lỗi thì dừng hẳn, để không ghi đè dữ liệu cũ bằng dữ liệu trống
   const raw = URL_ ? await redis(['GET', 'sudb']) : fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : null;
-  if (raw) { db = JSON.parse(raw); return; }
+  if (raw) { db = JSON.parse(raw); db.folders ||= []; return; }
   COLS.forEach(c => db[c] = []);
   [['Ai lãnh đạo trận Bạch Đằng năm 938?', 'Ngô Quyền', 'Lê Hoàn', 'Trần Hưng Đạo', 'Lý Thường Kiệt'],
    ['Lý Công Uẩn dời đô ra Thăng Long năm nào?', '1010', '968', '1054', '1225'],
@@ -101,26 +101,40 @@ const teacher = {
     if (exam) {
       need(!bad.length, 'Chưa tạo đề. Cần sửa câu thứ: ' + bad.join(', '));
       need(db.classes.some(c => c.id === exam.classId), 'Hãy tạo và chọn lớp');
-      db.exams.push({ ...exam, id: uid(), qs: good });
+      db.exams.push({ ...exam, id: uid(), at: Date.now(), qs: good });
     }
     db.questions.push(...good); save();
     return { n: good.length, bad };
   },
   data: () => ({ ...db, sessions: undefined, students: db.students.map(({ secret, ...s }) => s) }),
   add({ col, item }) {
-    need(['classes', 'questions', 'exams', 'courses', 'contents'].includes(col), 'Mục không hợp lệ');
+    need(['classes', 'questions', 'exams', 'courses', 'contents', 'folders'].includes(col), 'Mục không hợp lệ');
     const x = { ...item, id: uid() };
     if (col === 'classes') x.code = pin6();
     if (col === 'questions') need(x.text && x.options?.length >= 2 && x.options[x.answer] !== undefined, 'Câu hỏi thiếu nội dung hoặc đáp án');
     if (col === 'exams') {
+      x.at = Date.now();
       x.qs = pick(x.topic, +x.n || 10);
       need(x.qs.length, 'Ngân hàng chưa có câu hỏi phù hợp');
       need(db.classes.some(c => c.id === x.classId), 'Hãy tạo và chọn lớp');
     }
     db[col].push(x); save();
   },
+  examUpdate({ ids, title, folder, closed }) {
+    db.exams.filter(e => ids?.includes(e.id)).forEach(e => {
+      if (title) e.title = String(title).slice(0, 150);
+      if (folder !== undefined) e.folder = folder;
+      if (closed !== undefined) e.closed = !!closed;
+    });
+    save();
+  },
+  examCopy({ id, classId }) {
+    const e = db.exams.find(e => e.id === id); need(e && db.classes.some(c => c.id === classId), 'Không tìm thấy đề hoặc lớp');
+    db.exams.push({ ...e, id: uid(), classId, at: Date.now(), closed: false }); save();
+  },
   del({ col, id }) {
     need(COLS.includes(col), 'Mục không hợp lệ');
+    if (col === 'folders') db.exams.forEach(e => { if (e.folder === id) e.folder = ''; });
     db[col] = db[col].filter(x => x.id !== id); save();
   },
   liveNew({ topic, n, sec }) {
@@ -144,7 +158,7 @@ const student = {
       name: me.name,
       exams: db.exams.filter(mine).map(e => {
         const a = db.attempts.find(a => a.exam === e.id && a.student === me.id);
-        return { id: e.id, title: e.title, type: e.type, minutes: e.minutes, n: e.qs.length, done: !!a?.done, score: a?.score };
+        return { id: e.id, title: e.title, type: e.type, closed: e.closed, minutes: e.minutes, n: e.qs.length, done: !!a?.done, score: a?.score };
       }),
       courses: db.courses.filter(mine), contents: db.contents.filter(mine)
     };
@@ -152,6 +166,7 @@ const student = {
   start({ id }, me) {
     const e = db.exams.find(e => e.id === id && e.classId === me.classId); need(e, 'Không tìm thấy đề');
     let a = db.attempts.find(a => a.exam === id && a.student === me.id);
+    need(!e.closed || (a && !a.done), 'Đề đã đóng');
     if (a?.done) {
       need(e.type === 'homework', 'Bạn đã nộp đề thi này');
       db.attempts = db.attempts.filter(x => x !== a); a = null;
