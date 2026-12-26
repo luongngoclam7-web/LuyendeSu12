@@ -17,7 +17,7 @@ button{font:inherit;cursor:pointer;border:0;border-radius:6px;padding:9px 16px;b
 .row{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:9px 0}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
 .opt{display:block;padding:8px;border:1px solid var(--line);border-radius:6px;margin:6px 0}.opt input{width:auto;margin:0 8px 0 0}
-.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big button{min-height:80px;background:var(--dong)}.big button.ok{background:var(--son)}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big:not(.opts) button{min-height:80px;background:var(--dong)}.big button.ok{background:var(--son)}
 .clock{position:sticky;top:0;background:var(--vang);padding:8px 14px;border-radius:6px;font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-bottom:16px}
 .tile{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:14px;overflow-wrap:anywhere}
@@ -33,6 +33,12 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 .split{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}.full{width:100%;margin-bottom:12px}
 .side{display:block;width:100%;text-align:left;background:none;color:var(--ink)}.side.on{background:var(--bg);color:var(--dong);font-weight:600}
 @media(max-width:700px){.split{grid-template-columns:1fr}}
+.drop{border:2px dashed var(--dong);border-radius:14px;padding:56px 18px;text-align:center;margin-bottom:16px}
+.split.right{grid-template-columns:1fr 260px}.top{display:flex;gap:10px;padding:10px 16px;background:var(--card);position:sticky;top:0;z-index:2;flex-wrap:wrap}.top input{flex:1;min-width:160px;margin:0}
+.editor{padding:16px}.panel{position:sticky;top:76px;max-height:80vh;overflow:auto}.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.nums button{padding:8px 0}
+.opts{margin-bottom:8px}.ans{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px}.ans input{margin:0;border:0;background:none}.ans button{background:var(--bg);color:var(--ink)}
+.ans.right{border-color:#1b7a4a;background:#e8f6ee}.ans.right button{background:#1b7a4a;color:#fff}.big.opts button{min-height:0}.big.opts .ans.right button{background:#1b7a4a}.big.opts .ans button:not(:only-child){min-height:36px}.warn{color:var(--son)}.ans{margin-bottom:6px}.ans input{flex:1}.ans button.on{background:#1b7a4a;color:#fff}.nums .wide{grid-column:1/-1}
+@media(max-width:700px){.split.right{grid-template-columns:1fr}.panel{position:static}}
 .login{max-width:380px;margin:6vh auto;padding:16px}
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
@@ -52,7 +58,7 @@ async function api(a,data={}){
   const j=await r.json(); if(!r.ok)throw Error(j.error); return j;
 }
 const run=f=>f().catch(e=>{alert(e.message);if(e.message==='Hãy đăng nhập lại')out()});
-function out(){sessionStorage.clear();token=role=null;login()}
+function out(){dr=null;sessionStorage.clear();token=role=null;login()}
 function stop(){gen++;clearInterval(clock);exam=null}
 function login(){
   stop();
@@ -64,8 +70,9 @@ const enter=(a,d)=>run(async()=>{const j=await api(a,d);token=sessionStorage.t=j
 const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm'];
 const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live'];
 async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
-function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;bank='';bm=false;cat='';gf='';run(load)}
+function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;src='';bank='';bm=false;cat='';gf='';run(load)}
 function draw(){
+  if(dr){$('#root').innerHTML=editor();return}
   const names=role==='teacher'?T:S;
   $('#root').innerHTML=`<div class="app"><nav><h2>ExamPro</h2>${role==='teacher'?`<button class="${tab<0?'on':''}" onclick="go(-1)">Màn hình chính</button>`:''}${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}<button onclick="out()">Đăng xuất</button></nav><main><h1>${role==='teacher'&&tab===0?'Danh sách lớp':names[tab]||'Màn hình chính'}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
 }
@@ -82,7 +89,7 @@ const file=id=>{const f=document.getElementById(id).files[0];if(!f)throw Error('
 const low=c=>String(c).normalize('NFC').trim().toLowerCase();
 function template(name,rows){const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet(rows),'Mau');XLSX.writeFile(w,name)}
 const mauHS=()=>template('mau-hoc-sinh.xlsx',[['Số báo danh','Họ và tên','Lớp','Số điện thoại','Email'],['001','Nguyễn Văn An','12B1','0912345678','an@example.com'],['002','Trần Thị Bình','12B1','','']]);
-const mauCH=()=>template('mau-cau-hoi.xlsx',[['Câu hỏi','A','B','C','D','Đáp án','Chủ đề'],['Ai lãnh đạo trận Bạch Đằng năm 938?','Ngô Quyền','Lê Hoàn','Trần Hưng Đạo','Lý Thường Kiệt','A','Lịch sử 12']]);
+const mauCH=()=>template('mau-cau-hoi.xlsx',[['Câu hỏi','A','B','C','D','Đáp án','Chủ đề'],['Ai lãnh đạo trận Bạch Đằng năm 938?','Ngô Quyền','Lê Hoàn','Trần Hưng Đạo','Lý Thường Kiệt','A','Lịch sử 12'],['Đoạn tư liệu ... (câu Đúng/Sai)','Ý a','Ý b','Ý c','Ý d','ĐSĐS','Lịch sử 12']]);
 const upStudents=()=>run(async()=>{
   const rows=await sheet(file('fs')), h=rows.findIndex(r=>r.some(c=>/họ.*tên/.test(low(c))));
   if(h<0)throw Error('File cần có cột "Họ và tên"');
@@ -96,8 +103,8 @@ const upStudents=()=>run(async()=>{
 const isRed=hex=>{const m=/([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex||'');return!!m&&parseInt(m[1],16)>150&&parseInt(m[2],16)<90&&parseInt(m[3],16)<90};
 // line = {s: chữ, m: chuỗi 0/1 đánh dấu từng ký tự đỏ hoặc gạch chân}
 function mark({s,m}){
-  if(!/^\s*\*?\s*[A-D]\s*[.)]/.test(s))return s;
-  const at=[...s.matchAll(/(^\s*|\t\s*|\s{2,})(\*?\s*[A-D]\s*[.)])/g)].map(x=>x.index+x[1].length);
+  if(!/^\s*\*?\s*[A-Da-d]\s*[.)]/.test(s))return s;
+  const at=[...s.matchAll(/(^\s*|\t\s*|\s{2,})(\*?\s*[A-Da-d]\s*[.)])/g)].map(x=>x.index+x[1].length);
   return at.map((a,i)=>{const t=s.slice(a,at[i+1]).trimEnd();let n=0,all=0;
     [...t].forEach((c,k)=>{if(c.trim()){all++;if(m[a+k]==='1')n++}});
     return(t[0]!=='*'&&(m[a]==='1'||n*2>all)?'*':'')+t}).join('\t');
@@ -133,7 +140,7 @@ async function readPdf(f){
         const cw=i.w/i.str.length;[...i.str].forEach((c,k)=>{m+=c.trim()&&marked(i.x+k*cw,i.y,cw,i.h)?'1':'0';s+=c});right=i.x+i.w});
       // nối đáp án bị xuống dòng
       const last=out.at(-1);
-      if(prev!==undefined&&r[0].y-prev<r[0].h*2&&last&&/^\s*\*?\s*[A-D]\s*[.)]/.test(last.s)&&!/^\s*(\*?\s*[A-D]\s*[.)]|Câu\s*\d|PHẦN|Trang|\d+\s*$|-+\s*HẾT)/i.test(s)){last.s+=' '+s;last.m+='0'+m}
+      if(prev!==undefined&&r[0].y-prev<r[0].h*2&&last&&/^\s*\*?\s*[A-Da-d]\s*[.)]/.test(last.s)&&!/^\s*(\*?\s*[A-Da-d]\s*[.)]|Câu\s*\d|PHẦN|Đáp án|Trang|\d+\s*$|-+\s*HẾT)/i.test(s)){last.s+=' '+s;last.m+='0'+m}
       else out.push({s,m});
       prev=r[0].y});
   }
@@ -152,6 +159,8 @@ async function readExcel(f){
   if(col('câu hỏi')<0||col('a')<0)throw Error('File Excel chưa đúng mẫu');
   return{rows:rows.slice(1).map((r,k)=>({r,no:k+1})).filter(x=>x.r.some(c=>c?.t)).map(({r,no})=>{
     const get=n=>r[col(n)]||{t:'',on:false}, o=['a','b','c','d'].map(get).filter(c=>c.t), letter=get('đáp án').t.toUpperCase();
+    const key=letter.replace(/[^ĐDS]/g,'');
+    if(key.length===4)return{no,type:'tf',text:get('câu hỏi').t,options:o.map(c=>c.t),answer:[...key].map(c=>c!=='S'),topic:get('chủ đề').t};
     let right=[];
     if(letter){const c=get(letter.toLowerCase());if(/^[A-D]$/.test(letter)&&c.t)right=[o.indexOf(c)]}
     else o.forEach((c,i)=>{if(c.on||c.t.startsWith('*'))right.push(i)});
@@ -198,7 +207,7 @@ function exportGrades(){
 }
 let fd='', mk=false;
 function createForms(type){
-  return box('Tạo từ file Word, PDF hoặc Excel',`<input id="ft" placeholder="Tiêu đề">${classSel().replace('id="cls"','id="fc"')}${tab===1?'<label>Số phút<input id="fm" type="number" value="45"></label>':''}${fileQ}<button onclick="upQuestions('${type}')">Tải lên và giao cho lớp</button>`)+box(tab===1?'Tạo đề từ ngân hàng câu hỏi':'Giao bài từ ngân hàng câu hỏi',`<input id="t" placeholder="Tiêu đề">${classSel()}${topicSel()}<label>Số câu<input id="n" type="number" value="10"></label>${tab===1?'<label>Số phút<input id="min" type="number" value="45"></label>':''}<button onclick="add('exams',{type:'${type}',folder:fd,title:v('t'),classId:v('cls'),topic:v('topic'),n:v('n'),minutes:${tab===1?"+v('min')":0}})">Giao cho lớp</button>`);
+  return box(tab===1?'Tạo đề từ ngân hàng câu hỏi':'Giao bài từ ngân hàng câu hỏi',`<input id="t" placeholder="Tiêu đề">${classSel()}${topicSel()}<label>Số câu<input id="n" type="number" value="10"></label>${tab===1?'<label>Số phút<input id="min" type="number" value="45"></label>':''}<button onclick="add('exams',{type:'${type}',folder:fd,title:v('t'),classId:v('cls'),topic:v('topic'),n:v('n'),minutes:${tab===1?"+v('min')":0}})">Giao cho lớp</button>`);
 }
 const day=t=>t?new Date(t).toLocaleDateString('vi-VN'):'';
 const results=a=>`<table><tr><th>Họ tên<th>Điểm<th>Rời trang<th>Ghi chú</tr>${a.map(x=>`<tr><td>${esc(D.students.find(s=>s.id===x.student)?.name)}<td>${x.score??'đang làm'}<td>${x.away??''}<td>${x.late?'nộp muộn':''}</tr>`).join('')}</table>`;
@@ -213,7 +222,8 @@ function examView(type){
     <td><select onchange="act('${e.id}',this.value)"><option value="">Thao tác</option><option value="ren">Đổi tên</option><option value="del">Xóa</option>${D.classes.filter(c=>c.id!==e.classId).map(c=>`<option value="${c.id}">Giao thêm lớp ${esc(c.name)}</option>`).join('')}</select></tr>`}).join('');
   if(!all.length&&!folders.length&&!mk){const w=type==='exam'?'đề thi':'bài tập';
     return `<div class="box empty"><div class="ico">📝</div><h2>Chưa có ${w} nào</h2><p>Tạo ${w} rồi giao cho lớp để học sinh làm bài.</p><button onclick="mk=true;draw()">+ Tạo ${w}</button> <button class="alt" onclick="newFolder('${type}')">Tạo thư mục</button></div>`;}
-  return bar+(mk?createForms(type):'')+(recent&&!cur?`<h2>Mới tạo gần đây</h2><div class="grid">${recent}</div>`:'')
+  if(mk)return createView(type);
+  return bar+(recent&&!cur?`<h2>Mới tạo gần đây</h2><div class="grid">${recent}</div>`:'')
     +box(cur?`<a href="#" onclick="fd='';draw();return false">Tất cả</a> / ${esc(cur.name)}`:'Tất cả',
     `<select onchange="move(this.value)"><option value="-">Chuyển mục đã chọn vào...</option><option value="">Ngoài thư mục</option>${folders.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select>`
     +(rows+folderRows?`<table><tr><th><th>Tên<th>Số bài đã nộp<th>Trạng thái<th>Đã giao cho<th>Ngày tạo<th></tr>${folderRows}${rows}</table>`:'<p>Chưa có mục nào.</p>'));
@@ -273,7 +283,7 @@ function bankView(){
   if(bank){const qs=D.questions.filter(q=>q.topic===bank);
     return `<div class="bar"><button class="alt" onclick="openBank(-1)">Quay lại</button><button class="alt" onclick="dropBank()">Xóa ngân hàng</button></div>`
     +box('Thêm câu hỏi vào '+esc(bank),`<input id="tp" type="hidden" value="${esc(bank)}"><textarea id="bulk" rows="6" placeholder="Câu 1: Nội dung câu hỏi&#10;*A. Đáp án đúng&#10;B. ...&#10;C. ...&#10;D. ..."></textarea><button onclick="run(async()=>{const r=await api('importQuestions',{text:v('bulk'),topic:v('tp')});alert('Đã thêm '+r.n+' câu'+(r.bad.length?', bỏ qua câu thứ '+r.bad:''));await load()})">Thêm câu hỏi</button><p>Hoặc chọn file:</p>${fileQ}<button onclick="upQuestions()">Nhập từ file</button>`)
-    +box(qs.length+' câu hỏi',rows('questions',qs,q=>`<b>${esc(q.text)}</b><br>Đáp án: ${esc(q.options[q.answer])}`));}
+    +box(qs.length+' câu hỏi',rows('questions',qs,q=>`<b>${esc(q.text)}</b><br>Đáp án: ${esc(key(q))}`));}
   const all=banks();
   return `<p>${all.length} ngân hàng</p><div class="bar"><input placeholder="Tìm ngân hàng câu hỏi" oninput="findCard(this.value)">${filterGrade()}<button onclick="bm=!bm;draw()">+ Tạo ngân hàng mới</button></div>`
   +(bm?box('Ngân hàng mới',`<input id="t" placeholder="Ví dụ Ngân hàng câu hỏi Lịch sử 11">${gradeSel('g','Khối 12')}<button onclick="if(v('t').trim()){bm=false;add('banks',{name:v('t'),grade:v('g')})}">Tạo</button>`):'')
@@ -287,6 +297,46 @@ function storeView(){
   +(bm?box('Thêm nội dung',`<input id="t" placeholder="Tiêu đề"><select id="ct">${CATS.map(c=>`<option ${c===cat?'selected':''}>${c}</option>`).join('')}</select>${gradeSel('g','Khối 12')}${classSel(true)}<textarea id="b" rows="4" placeholder="Nội dung hoặc link Drive, YouTube"></textarea><button onclick="if(v('t').trim()){bm=false;add('contents',{title:v('t'),cat:v('ct'),grade:v('g'),classId:v('cls'),body:v('b')})}">Lưu</button>`):'')
   +`<div class="grid wide">${l.map(x=>`<div class="tile" data-k="${esc(x.title.toLowerCase())}"><b>${esc(x.title)}</b><br><small>${esc(x.grade||'Khác')}, ${esc(x.cat||CATS[1])}</small><details><summary>Xem</summary>${link(x.body)}</details><button class="alt" onclick="del('contents','${x.id}')">Xóa</button></div>`).join('')||'<p>Chưa có tài liệu. Bấm "+ Thêm nội dung".</p>'}</div></div></div>`;
 }
+let dr=null, src='';
+window.onbeforeunload=()=>dr?true:undefined;
+const openEditor=(type,qs,title)=>{dr={type,qs:qs.sort((a,b)=>(a.type==='tf')-(b.type==='tf')),title};src='';draw();scrollTo(0,0)};
+const takeFile=(type,f)=>run(async()=>{if(!f)return;const data=await readQuestions(f);const r=await api('parse',data);openEditor(type,r.qs,f.name.replace(/\.\w+$/,''))});
+const pickFile=(type,accept)=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>takeFile(type,i.files[0]);i.click()};
+const blank=()=>({text:'',options:['','','',''],answer:-1});
+function createView(type){
+  const side=(icon,label,js)=>`<button class="side" onclick="${js}">${icon} ${label}</button>`;
+  return `<div class="bar"><button class="alt" onclick="mk=false;src='';draw()">Quay lại</button></div><div class="split right"><div>
+  <div class="drop" ondragover="event.preventDefault()" ondrop="event.preventDefault();takeFile('${type}',event.dataTransfer.files[0])"><div class="ico">⬆️</div><h2>Kéo thả file vào đây hoặc chọn từ máy</h2><p>.docx, .pdf, .xlsx. Đáp án đúng tô đỏ, gạch chân hoặc có dấu * ở đầu.</p>
+  <button class="alt" onclick="mauCH()">File mẫu Excel</button> <button onclick="pickFile('${type}','.docx,.pdf,.xlsx,.xls')">Chọn file</button></div>
+  ${src==='text'?box('Nhập bằng văn bản',`<textarea id="raw" rows="10" placeholder="Câu 1: ...&#10;*A. ...&#10;B. ..."></textarea><button onclick="run(async()=>{const r=await api('parse',{text:v('raw')});openEditor('${type}',r.qs,'')})">Tiếp tục</button>`):''}
+  ${src==='bank'?createForms(type):''}</div>
+  <div class="box"><h2>Tạo trực tuyến</h2>${side('✏️','Soạn đề trực quan',`openEditor('${type}',[blank()],'')`)}${side('🏛️','Từ ngân hàng câu hỏi',"src='bank';draw()")}${side('📗','Từ file Excel',`pickFile('${type}','.xlsx,.xls')`)}${side('🔤','Nhập bằng văn bản',"src='text';draw()")}</div></div>`;
+}
+const tf=q=>q.type==='tf';
+const blankTF=()=>({type:'tf',text:'',options:['','','',''],answer:[null,null,null,null]});
+const valid=q=>q.text.trim()&&q.options.length>=2&&q.options.every(o=>o.trim())&&(tf(q)?q.options.length===4&&q.answer.every(x=>typeof x==='boolean'):q.answer>=0);
+const no=(l,i)=>l.slice(0,i+1).filter(x=>tf(x)===tf(l[i])).length;
+const key=q=>tf(q)?q.answer.map((x,i)=>'abcd'[i]+') '+(x?'Đúng':'Sai')).join(', '):q.options[q.answer];
+const addQ=x=>{dr.qs.push(x);dr.qs.sort((a,b)=>tf(a)-tf(b));dr.info=false;draw();jump(dr.qs.indexOf(x))};
+const tfRows=(x,i)=>x.options.map((o,j)=>`<div class="ans"><b>${'abcd'[j]})</b><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${[true,false].map(t=>`<button class="${x.answer[j]===t?'on':''}" onclick="dr.qs[${i}].answer[${j}]=${t};draw()">${t?'Đúng':'Sai'}</button>`).join('')}</div>`).join('');
+function editor(){
+  const q=dr.qs, head=`<div class="top"><button class="alt" onclick="closeEditor()">Hủy</button><input value="${esc(dr.title)}" placeholder="Tên đề" oninput="dr.title=this.value"><button class="alt" onclick="addQ(blank())">+ Câu 4 đáp án</button><button class="alt" onclick="addQ(blankTF())">+ Câu Đúng/Sai</button><button onclick="dr.info=!dr.info;draw();scrollTo(0,0)">${dr.info?'Sửa câu hỏi':'Tiếp tục'}</button></div>`;
+  const info=box('Thông tin đề',`${classSel()}${dr.type==='exam'?'<label>Số phút<input id="fm" type="number" value="50"></label>':''}<button onclick="publish()">Giao cho lớp</button>`);
+  const cards=q.map((x,i)=>`<div class="box" id="q${i}"><div class="row0"><h2>Phần ${tf(x)?'II':'I'}, câu ${no(q,i)}</h2><button class="alt" onclick="dr.qs.splice(${i},1);draw()">Xóa câu</button></div>
+    <textarea rows="${tf(x)?5:2}" oninput="dr.qs[${i}].text=this.value">${esc(x.text)}</textarea>${tf(x)?tfRows(x,i):`<div class="big opts">${x.options.map((o,j)=>`<div class="ans ${x.answer===j?'right':''}"><button title="Chọn làm đáp án đúng" onclick="dr.qs[${i}].answer=${j};draw()">${'ABCD'[j]}</button><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${x.answer===j?'✓':''}</div>`).join('')}</div>
+    ${x.options.length<4?`<button class="alt" onclick="dr.qs[${i}].options.push('');draw()">+ Thêm đáp án</button>`:''}`}${valid(x)?'':'<p class="warn">Câu này còn thiếu nội dung hoặc chưa chọn đáp án đúng.</p>'}</div>`).join('');
+  return head+`<div class="split right editor"><div>${dr.info?info:cards}</div><div class="box panel"><h2>Danh sách câu hỏi (${q.length})</h2><p>Phần I: ${q.filter(x=>!tf(x)).length} câu, 0,25 điểm/câu.<br>Phần II: ${q.filter(tf).length} câu, tối đa 1 điểm/câu.<br>Tổng được quy về thang 10.</p>
+    <div class="nums">${q.map((x,i)=>(tf(x)&&no(q,i)===1?'<b class="wide">Phần II</b>':'')+`<button class="${valid(x)?'alt':''}" onclick="dr.info=false;draw();jump(${i})">${no(q,i)}</button>`).join('')}</div></div></div>`;
+}
+const jump=i=>document.getElementById('q'+i)?.scrollIntoView({block:'center'});
+const closeEditor=()=>{if(confirm('Bỏ đề đang soạn?')){dr=null;draw()}};
+const publish=()=>run(async()=>{
+  const title=dr.title.trim(), bad=dr.qs.map((q,i)=>valid(q)?0:i+1).filter(Boolean);
+  if(!title)throw Error('Hãy nhập tên đề ở đầu trang');
+  if(!dr.qs.length||bad.length)throw Error('Cần sửa câu: '+(bad.join(', ')||'chưa có câu nào'));
+  await api('importQuestions',{rows:dr.qs,topic:title,exam:{type:dr.type,folder:fd,title,classId:v('cls'),minutes:dr.type==='exam'?+v('fm'):0}});
+  dr=null;mk=false;await load();alert('Đã giao đề');
+});
 function tView(){
   if(tab<0)return home();
   if(tab===7)return gradeView();
@@ -308,8 +358,8 @@ function sView(){
 const begin=id=>run(async()=>{
   const e=await api('start',{id}); stop(); exam=e; away=0;
   const key='bai'+D.name+id, ans=JSON.parse(localStorage.getItem(key)||'{}'); let sending=false;
-  $('#m').innerHTML=`<div class="clock" id="clk">${esc(e.title)}</div>`+e.qs.map((q,i)=>box('Câu '+(i+1),`<p>${esc(q.text)}</p>`+q.options.map((o,j)=>`<label class="opt"><input type="radio" name="${q.id}" value="${j}" ${ans[q.id]===j?'checked':''}>${esc(o)}</label>`).join(''))).join('')+'<button id="send">Nộp bài</button>';
-  $('#m').onchange=ev=>{if(exam){ans[ev.target.name]=+ev.target.value;localStorage.setItem(key,JSON.stringify(ans))}};
+  $('#m').innerHTML=`<div class="clock" id="clk">${esc(e.title)}</div>`+e.qs.map((q,i)=>box('Câu '+(i+1),`<p>${esc(q.text)}</p>`+(q.type==='tf'?q.options.map((o,j)=>`<div class="opt">${'abcd'[j]}) ${esc(o)}<br>${[1,0].map(t=>`<label><input type="radio" name="${q.id}_${j}" value="${t}" ${ans[q.id]?.[j]===!!t?'checked':''}>${t?'Đúng':'Sai'}</label> &nbsp; `).join('')}</div>`).join(''):q.options.map((o,j)=>`<label class="opt"><input type="radio" name="${q.id}" value="${j}" ${ans[q.id]===j?'checked':''}>${esc(o)}</label>`).join('')))).join('')+'<button id="send">Nộp bài</button>';
+  $('#m').onchange=ev=>{if(exam){const[qid,k]=ev.target.name.split('_');if(k===undefined)ans[qid]=+ev.target.value;else(ans[qid]||=[null,null,null,null])[k]=ev.target.value==='1';localStorage.setItem(key,JSON.stringify(ans))}};
   const send=async()=>{if(sending)return;sending=true;
     try{const r=await api('submit',{id,answers:ans,away});stop();localStorage.removeItem(key);
       $('#m').innerHTML=box('Điểm của bạn: '+r.score,(r.review||[]).map(x=>`<p>${x.ok?'✅':'❌'} ${esc(x.text)}<br>Đáp án: ${esc(x.right)}</p>`).join('')+`<button onclick="go(${tab})">Quay lại</button>`);

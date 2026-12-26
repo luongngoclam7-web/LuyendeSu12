@@ -39,7 +39,7 @@ const save = () => { if (!timer) timer = setTimeout(() => { timer = null; flush(
 
 const need = (ok, msg) => { if (!ok) throw Error(msg); };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const pick = (topic, n) => shuffle(db.questions.filter(q => !topic || q.topic === topic)).slice(0, n);
+const pick = (topic, n, mc) => shuffle(db.questions.filter(q => (!topic || q.topic === topic) && !(mc && q.type === 'tf'))).slice(0, n);
 const fails = {};
 function guard(key, ok, msg) {
   const f = fails[key] && Date.now() - fails[key].t < 60000 ? fails[key] : { n: 0, t: Date.now() };
@@ -62,6 +62,7 @@ const nm = n => String(n ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').sli
 const hash = (cid, p) => crypto.createHash('sha256').update(cid + p).digest('hex');
 function parseText(text) {
   return String(text).normalize('NFC').split(/^\s*Câu\s*\d+\s*[:.]/im).map((block, k) => {
+    const tf = k && parseTF(block); if (tf) return { no: k, ...tf };
     const options = [], head = []; let answer = -1, marks = 0;
     block.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
       const parts = /^\*?\s*A\s*[.)]/.test(l) ? l.split(/(?:\t|\s{2,})\s*(?=\*?\s*[BCD]\s*[.)])/) : [l];
@@ -74,6 +75,29 @@ function parseText(text) {
     return { no: k, text: head.join(' '), options, answer: marks === 1 ? answer : -1 };
   }).slice(1);
 }
+// Câu Đúng/Sai: các ý a) b) c) d); ý được đánh dấu (hoặc ghi (Đ)) là Đúng
+function parseTF(block) {
+  const options = [], head = [], answer = []; let key = '', marked = 0;
+  block.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+    const k = l.match(/^Đáp án\s*:?\s*([ĐDS](?:[\s,;-]*[ĐDS]){3})\s*$/i);
+    if (k) { key = k[1].toUpperCase().replace(/[^ĐDS]/g, ''); return; }
+    const parts = /^\*?\s*a\s*\)/.test(l) ? l.split(/(?:\t|\s{2,})\s*(?=\*?\s*[bcd]\s*\))/) : [l];
+    parts.forEach(p => {
+      const m = p.trim().match(/^(\*?)\s*[a-d]\s*\)\s*(.+)/);
+      if (m) {
+        const tag = m[2].match(/\s*\((Đ|S|Đúng|Sai)\)\s*$/i);
+        if (m[1] || tag) marked++;
+        options.push((tag ? m[2].slice(0, tag.index) : m[2]).trim());
+        answer.push(tag ? /^Đ/i.test(tag[1]) : !!m[1]);
+      } else if (!options.length) head.push(p);
+    });
+  });
+  if (options.length < 2) return null;
+  return { type: 'tf', text: head.join(' '), options, answer: key ? [...key].map(c => c !== 'S') : marked ? answer : options.map(() => null) };
+}
+const validQ = q => q.text && q.options?.length >= 2 && (q.type === 'tf'
+  ? q.options.length === 4 && q.answer?.length === 4 && q.answer.every(x => typeof x === 'boolean') && q.options.every(Boolean)
+  : !!q.options[q.answer]);
 
 const teacher = {
   importStudents({ classId, list }) {
@@ -91,10 +115,15 @@ const teacher = {
     }
     save(); return { added, updated };
   },
+  parse({ text, rows }) {
+    const qs = (rows || parseText(text)).map(({ type, text, options, answer, topic }) => ({ type, text, options, answer, topic }));
+    need(qs.length, 'Không tìm thấy câu nào. Mỗi câu phải bắt đầu bằng "Câu 1:"');
+    return { qs };
+  },
   importQuestions({ text, rows, topic, exam }) {
     const all = rows || parseText(text), bad = [], good = [];
     all.forEach((q, k) => {
-      if (q.text && q.options?.length >= 2 && q.options[q.answer]) good.push({ id: uid(), topic: q.topic || topic || 'Chung', text: q.text, options: q.options, answer: q.answer });
+      if (validQ(q)) good.push({ id: uid(), type: q.type, topic: q.topic || topic || 'Chung', text: q.text, options: q.options, answer: q.answer });
       else bad.push(q.no || k + 1);
     });
     need(good.length, 'Không đọc được câu nào. Kiểm tra mẫu file và đáp án đúng');
@@ -150,7 +179,7 @@ const teacher = {
     db[col] = db[col].filter(x => x.id !== id); save();
   },
   liveNew({ topic, n, sec }) {
-    const qs = pick(topic, +n || 10); need(qs.length, 'Không có câu hỏi');
+    const qs = pick(topic, +n || 10, true); need(qs.length, 'Không có câu hỏi');
     let pin; do pin = pin6(); while (rooms[pin]);
     rooms[pin] = { pin, qs, sec: Math.max(5, +sec || 20), i: -1, t0: 0, players: {} };
     return liveView(rooms[pin]);
@@ -163,6 +192,7 @@ const teacher = {
   }
 };
 
+const hits = (q, ans) => q.answer.filter((x, i) => ans?.[i] === x).length;
 const student = {
   home(_, me) {
     const mine = x => !x.classId || x.classId === me.classId;
@@ -183,23 +213,30 @@ const student = {
       need(e.type === 'homework', 'Bạn đã nộp đề thi này');
       db.attempts = db.attempts.filter(x => x !== a); a = null;
     }
-    if (!a) { a = { id: uid(), exam: id, student: me.id, order: shuffle(e.qs.map(q => q.id)), start: Date.now() }; db.attempts.push(a); save(); }
+    if (!a) { a = { id: uid(), exam: id, student: me.id, order: [false, true].flatMap(t => shuffle(e.qs.filter(q => (q.type === 'tf') === t).map(q => q.id))), start: Date.now() }; db.attempts.push(a); save(); }
     return {
       id, title: e.title,
       left: e.type === 'exam' ? Math.max(0, Math.round(e.minutes * 60 - (Date.now() - a.start) / 1000)) : null,
-      qs: a.order.map(i => e.qs.find(q => q.id === i)).map(({ id, text, options }) => ({ id, text, options }))
+      qs: a.order.map(i => e.qs.find(q => q.id === i)).map(({ id, type, text, options }) => ({ id, type, text, options }))
     };
   },
   submit({ id, answers = {}, away }, me) {
     const e = db.exams.find(e => e.id === id), a = db.attempts.find(a => a.exam === id && a.student === me.id);
     need(e && a, 'Chưa bắt đầu làm bài');
     if (!a.done) {
-      const right = e.qs.filter(q => answers[q.id] === q.answer).length;
-      Object.assign(a, { done: Date.now(), answers, away: +away || 0, score: Math.round(right / e.qs.length * 100) / 10,
+      // Phần I: 0,25 điểm/câu. Phần II: đúng 1-4 ý được 0,1; 0,25; 0,5; 1 điểm. Quy về thang 10
+      let got = 0, max = 0;
+      e.qs.forEach(q => {
+        if (q.type === 'tf') { max += 1; got += [0, 0.1, 0.25, 0.5, 1][hits(q, answers[q.id])]; }
+        else { max += 0.25; if (answers[q.id] === q.answer) got += 0.25; }
+      });
+      Object.assign(a, { done: Date.now(), answers, away: +away || 0, score: Math.round(got / max * 1000) / 100,
         late: e.type === 'exam' && Date.now() - a.start > (e.minutes * 60 + 60) * 1000 });
       save();
     }
-    return { score: a.score, review: e.type === 'homework' ? e.qs.map(q => ({ text: q.text, right: q.options[q.answer], ok: a.answers[q.id] === q.answer })) : null };
+    return { score: a.score, review: e.type === 'homework' ? e.qs.map(q => q.type === 'tf'
+      ? { text: q.text, right: q.options.map((o, i) => 'abcd'[i] + ') ' + (q.answer[i] ? 'Đúng' : 'Sai')).join(', ') + ` (bạn đúng ${hits(q, a.answers[q.id])}/4 ý)`, ok: hits(q, a.answers[q.id]) === 4 }
+      : { text: q.text, right: q.options[q.answer], ok: a.answers[q.id] === q.answer }) : null };
   },
   liveJoin({ pin }, me) {
     const r = rooms[pin]; need(r, 'Mã phòng không đúng');
