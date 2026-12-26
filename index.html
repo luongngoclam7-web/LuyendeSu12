@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sử Đường: luyện thi Lịch sử</title>
+<title>ExamPro: luyện thi Lịch sử</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600&family=Noto+Serif:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef2ef;--card:#fff;--ink:#18302c;--dong:#1f5c55;--vang:#d3a64a;--son:#9e2b20;--line:#cdd8d3}
@@ -40,7 +40,7 @@ function out(){sessionStorage.clear();token=role=null;login()}
 function stop(){gen++;clearInterval(clock);exam=null}
 function login(){
   stop();
-  $('#root').innerHTML=`<div class="login"><h1>Sử Đường</h1>
+  $('#root').innerHTML=`<div class="login"><h1>ExamPro</h1>
   <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp"><input id="name" placeholder="Họ và tên"><input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4 số (lần đầu tự đặt)"><button onclick="enter('join',{code:v('code'),name:v('name'),pin:v('pin')})">Vào lớp</button></div>
   <div class="box"><h2>Giáo viên</h2><input id="pass" type="password" placeholder="Mật khẩu"><button onclick="enter('login',{pass:v('pass')})">Đăng nhập</button></div></div>`;
 }
@@ -51,7 +51,7 @@ async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
 function go(i){tab=i;run(load)}
 function draw(){
   const names=role==='teacher'?T:S;
-  $('#root').innerHTML=`<div class="app"><nav><h2>Sử Đường</h2>${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}<button onclick="out()">Đăng xuất</button></nav><main><h1>${names[tab]}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
+  $('#root').innerHTML=`<div class="app"><nav><h2>ExamPro</h2>${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}<button onclick="out()">Đăng xuất</button></nav><main><h1>${names[tab]}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
 }
 const box=(h,b)=>`<div class="box"><h2>${h}</h2>${b}</div>`;
 const rows=(col,list,f)=>list.map(x=>`<div class="row"><div>${f(x)}</div><button onclick="del('${col}','${x.id}')">Xóa</button></div>`).join('')||'<p>Chưa có mục nào. Hãy thêm ở khung phía trên.</p>';
