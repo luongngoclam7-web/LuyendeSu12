@@ -58,7 +58,53 @@ function liveView(r, sid) {
   };
 }
 
+const nm = n => String(n ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').slice(0, 60);
+const hash = (cid, p) => crypto.createHash('sha256').update(cid + p).digest('hex');
+function parseText(text) {
+  return String(text).normalize('NFC').split(/^\s*Câu\s*\d+\s*[:.]/im).map((block, k) => {
+    const options = [], head = []; let answer = -1;
+    block.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+      const parts = /^\*?\s*A\s*[.)]/.test(l) ? l.split(/(?:\t|\s{2,})\s*(?=\*?\s*[BCD]\s*[.)])/) : [l];
+      parts.forEach(p => {
+        const m = p.trim().match(/^(\*?)\s*[A-D]\s*[.)]\s*(.+)/);
+        if (m) { if (m[1]) answer = options.length; options.push(m[2].trim()); }
+        else if (!options.length) head.push(p);
+      });
+    });
+    return { no: k, text: head.join(' '), options, answer };
+  }).slice(1);
+}
+
 const teacher = {
+  importStudents({ classId, list }) {
+    need(db.classes.some(c => c.id === classId), 'Hãy tạo và chọn lớp');
+    let added = 0, updated = 0;
+    for (const r of list || []) {
+      const name = nm(r.name), pin = String(r.pin || '');
+      if (!name) continue;
+      need(!pin || /^\d{4}$/.test(pin), 'PIN của ' + name + ' phải gồm 4 chữ số');
+      let s = db.students.find(s => s.classId === classId && nm(s.name).toLowerCase() === name.toLowerCase());
+      if (!s) { s = { id: uid(), classId, name, secret: '' }; db.students.push(s); added++; }
+      else if (pin) updated++;
+      if (pin) s.secret = hash(classId, pin);
+    }
+    save(); return { added, updated };
+  },
+  importQuestions({ text, rows, topic, exam }) {
+    const all = rows || parseText(text), bad = [], good = [];
+    all.forEach((q, k) => {
+      if (q.text && q.options?.length >= 2 && q.options[q.answer]) good.push({ id: uid(), topic: q.topic || topic || 'Chung', text: q.text, options: q.options, answer: q.answer });
+      else bad.push(q.no || k + 1);
+    });
+    need(good.length, 'Không đọc được câu nào. Kiểm tra mẫu file và đáp án đúng');
+    if (exam) {
+      need(!bad.length, 'Chưa tạo đề. Cần sửa câu thứ: ' + bad.join(', '));
+      need(db.classes.some(c => c.id === exam.classId), 'Hãy tạo và chọn lớp');
+      db.exams.push({ ...exam, id: uid(), qs: good });
+    }
+    db.questions.push(...good); save();
+    return { n: good.length, bad };
+  },
   data: () => ({ ...db, sessions: undefined, students: db.students.map(({ secret, ...s }) => s) }),
   add({ col, item }) {
     need(['classes', 'questions', 'exams', 'courses', 'contents'].includes(col), 'Mục không hợp lệ');
@@ -75,20 +121,6 @@ const teacher = {
   del({ col, id }) {
     need(COLS.includes(col), 'Mục không hợp lệ');
     db[col] = db[col].filter(x => x.id !== id); save();
-  },
-  importQ({ text, topic }) {
-    let n = 0;
-    String(text).split(/^\s*Câu\s*\d+\s*[:.]/im).forEach(block => {
-      const options = [], head = []; let answer = -1;
-      block.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
-        const m = l.match(/^(\*?)\s*[A-D]\s*[.)]\s*(.+)/);
-        if (m) { if (m[1]) answer = options.length; options.push(m[2]); }
-        else if (!options.length) head.push(l);
-      });
-      if (head.length && options.length >= 2 && answer >= 0) { db.questions.push({ id: uid(), topic, text: head.join(' '), options, answer }); n++; }
-    });
-    need(n, 'Không đọc được câu nào. Nhớ đánh dấu * trước đáp án đúng'); save();
-    return { n };
   },
   liveNew({ topic, n, sec }) {
     const qs = pick(topic, +n || 10); need(qs.length, 'Không có câu hỏi');
@@ -165,10 +197,11 @@ function handle(b, ip) {
   }
   if (b.a === 'join') {
     const c = db.classes.find(c => c.code === String(b.code).trim()); need(c, 'Mã lớp không đúng');
-    const name = String(b.name || '').trim().slice(0, 60); need(name && /^\d{4}$/.test(b.pin), 'Nhập họ tên và mã PIN 4 số');
-    const secret = crypto.createHash('sha256').update(c.id + b.pin).digest('hex');
-    let s = db.students.find(s => s.classId === c.id && s.name.toLowerCase() === name.toLowerCase());
+    const name = nm(b.name); need(name && /^\d{4}$/.test(b.pin), 'Nhập họ tên và mã PIN 4 số');
+    const secret = hash(c.id, b.pin);
+    let s = db.students.find(s => s.classId === c.id && nm(s.name).toLowerCase() === name.toLowerCase());
     if (!s) { s = { id: uid(), classId: c.id, name, secret }; db.students.push(s); }
+    if (!s.secret) { s.secret = secret; save(); }
     guard(c.id + name.toLowerCase(), s.secret === secret, 'Sai mã PIN');
     const token = uid(); db.sessions[token] = { role: 'student', id: s.id }; save(); return { token, role: 'student' };
   }
