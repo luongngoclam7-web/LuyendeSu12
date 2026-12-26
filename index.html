@@ -28,7 +28,9 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 const $=s=>document.querySelector(s), v=id=>document.getElementById(id).value;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -82,23 +84,75 @@ const upStudents=()=>run(async()=>{
     if(/^[1-9]\d{8}$/.test(o.phone))o.phone='0'+o.phone;return o});
   const x=await api('importStudents',{classId:v('fc'),list});alert(`Thêm ${x.added} học sinh, cập nhật ${x.updated} học sinh`);await load();
 });
-async function readQuestions(f){
-  if(/\.(xlsx|xls)$/i.test(f.name)){
-    const rows=await sheet(f), head=(rows[0]||[]).map(low), col=n=>head.indexOf(n);
-    if(col('câu hỏi')<0||col('đáp án')<0)throw Error('File Excel chưa đúng mẫu');
-    return{rows:rows.slice(1).map((r,i)=>({no:i+1,r})).filter(x=>x.r.some(c=>String(c).trim())).map(({no,r})=>{
-      const o=['a','b','c','d'].map(k=>String(r[col(k)]??'').trim()), letter=String(r[col('đáp án')]).trim().toUpperCase();
-      const right=letter.length===1?o['ABCD'.indexOf(letter)]:'', options=o.filter(Boolean);
-      return{no,text:String(r[col('câu hỏi')]).trim(),options,answer:right?options.indexOf(right):-1,topic:String(r[col('chủ đề')]??'').trim()}})};
+const isRed=hex=>{const m=/([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex||'');return!!m&&parseInt(m[1],16)>150&&parseInt(m[2],16)<90&&parseInt(m[3],16)<90};
+// line = {s: chữ, m: chuỗi 0/1 đánh dấu từng ký tự đỏ hoặc gạch chân}
+function mark({s,m}){
+  if(!/^\s*\*?\s*[A-D]\s*[.)]/.test(s))return s;
+  const at=[...s.matchAll(/(^\s*|\t\s*|\s{2,})(\*?\s*[A-D]\s*[.)])/g)].map(x=>x.index+x[1].length);
+  return at.map((a,i)=>{const t=s.slice(a,at[i+1]).trimEnd();let n=0,all=0;
+    [...t].forEach((c,k)=>{if(c.trim()){all++;if(m[a+k]==='1')n++}});
+    return(t[0]!=='*'&&(m[a]==='1'||n*2>all)?'*':'')+t}).join('\t');
+}
+async function readDocx(f){
+  const zip=await JSZip.loadAsync(await f.arrayBuffer());
+  const x=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
+  const all=(e,n)=>[...e.getElementsByTagName('w:'+n)], val=(e,n)=>all(e,n)[0]?.getAttribute('w:val');
+  const lines=[];
+  all(x,'p').forEach(p=>{let s='',m='';const end=()=>{lines.push({s,m});s='';m=''};
+    all(p,'r').forEach(r=>{const u=val(r,'u'), on=(u&&u!=='none')||isRed(val(r,'color'))||val(r,'highlight')==='red'?'1':'0';
+      [...r.children].forEach(c=>{if(c.tagName==='w:br')return end();const t=c.tagName==='w:t'?c.textContent:c.tagName==='w:tab'?'\t':'';s+=t;m+=on.repeat(t.length)})});
+    end()});
+  return{text:lines.map(mark).join('\n')};
+}
+async function readPdf(f){
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise, out=[];
+  for(let n=1;n<=pdf.numPages;n++){
+    const page=await pdf.getPage(n), vp=page.getViewport({scale:2}), cv=document.createElement('canvas');
+    cv.width=vp.width;cv.height=vp.height;const g=cv.getContext('2d',{willReadFrequently:true});
+    await page.render({canvasContext:g,viewport:vp}).promise;
+    // Đỏ: có điểm ảnh đỏ trong ô chữ. Gạch chân: có một hàng kẻ gần kín ngay dưới chữ
+    const marked=(x,y,w,h)=>{const W=Math.max(1,Math.round(w)),top=Math.round(y-h*.8),H=Math.round(h*1.15),d=g.getImageData(Math.round(x),top,W,H).data;let red=0;
+      for(let r=0;r<H;r++){let ink=0;for(let c=0;c<W;c++){const i=(r*W+c)*4,R=d[i],G=d[i+1],B=d[i+2];if(R>150&&G<90&&B<90)red++;if(R+G+B<450)ink++}
+        if(top+r>y+1&&ink>W*.92)return true}
+      return red>3};
+    const items=(await page.getTextContent()).items.filter(i=>i.str.trim()).map(i=>{const[x,y]=vp.convertToViewportPoint(i.transform[4],i.transform[5]);return{str:i.str,x,y,w:i.width*2,h:(i.height||10)*2}}).sort((a,b)=>a.y-b.y||a.x-b.x);
+    const rows=[];items.forEach(i=>{const r=rows.at(-1);r&&Math.abs(r[0].y-i.y)<i.h*.5?r.push(i):rows.push([i])});
+    let prev;
+    rows.forEach(r=>{r.sort((a,b)=>a.x-b.x);let s='',m='',right=null;
+      r.forEach(i=>{const gap=right===null?0:i.x-right, sep=gap>i.h?'\t':gap>i.h*.15?' ':'';s+=sep;m+='0'.repeat(sep.length);
+        const cw=i.w/i.str.length;[...i.str].forEach((c,k)=>{m+=c.trim()&&marked(i.x+k*cw,i.y,cw,i.h)?'1':'0';s+=c});right=i.x+i.w});
+      // nối đáp án bị xuống dòng
+      const last=out.at(-1);
+      if(prev!==undefined&&r[0].y-prev<r[0].h*2&&last&&/^\s*\*?\s*[A-D]\s*[.)]/.test(last.s)&&!/^\s*(\*?\s*[A-D]\s*[.)]|Câu\s*\d|PHẦN|Trang|\d+\s*$|-+\s*HẾT)/i.test(s)){last.s+=' '+s;last.m+='0'+m}
+      else out.push({s,m});
+      prev=r[0].y});
   }
-  if(!/\.docx$/i.test(f.name))throw Error('Chỉ nhận file .docx, .xlsx, .xls');
-  const h=await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()},{styleMap:['u => u']});
-  const d=new DOMParser().parseFromString(h.value,'text/html');
-  d.querySelectorAll('u').forEach(u=>{const p=u.closest('p,li,td');
-    if(/^\s*[A-D]\s*([.)]|$)/.test(u.textContent))u.prepend('*');
-    else if(p&&/^\s*[A-D]\s*[.)]/.test(p.textContent))p.prepend('*')});
-  d.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
-  return{text:[...d.querySelectorAll('p,li,h1,h2,h3')].map(p=>p.textContent).join('\n').replace(/\*{2,}/g,'*')};
+  if(!out.length)throw Error('PDF này là ảnh chụp/scan, không đọc được chữ');
+  return{text:out.map(mark).join('\n')};
+}
+async function readExcel(f){
+  let rows;
+  if(/\.xlsx$/i.test(f.name)){
+    const w=new ExcelJS.Workbook();await w.xlsx.load(await f.arrayBuffer());rows=[];
+    w.worksheets[0].eachRow({includeEmpty:true},r=>{const cells=[];r.eachCell({includeEmpty:true},(c,i)=>{
+      const fonts=c.value?.richText?c.value.richText.map(t=>t.font):[c.font];
+      cells[i-1]={t:c.text.trim(),on:fonts.some(x=>x&&((x.underline&&x.underline!=='none')||isRed(x.color?.argb)))}});rows.push(cells)});
+  }else rows=(await sheet(f)).map(r=>r.map(t=>({t:String(t).trim(),on:false})));
+  const head=Array.from(rows[0]||[],c=>low(c?.t||'')), col=n=>head.indexOf(n);
+  if(col('câu hỏi')<0||col('a')<0)throw Error('File Excel chưa đúng mẫu');
+  return{rows:rows.slice(1).map((r,k)=>({r,no:k+1})).filter(x=>x.r.some(c=>c?.t)).map(({r,no})=>{
+    const get=n=>r[col(n)]||{t:'',on:false}, o=['a','b','c','d'].map(get).filter(c=>c.t), letter=get('đáp án').t.toUpperCase();
+    let right=[];
+    if(letter){const c=get(letter.toLowerCase());if(/^[A-D]$/.test(letter)&&c.t)right=[o.indexOf(c)]}
+    else o.forEach((c,i)=>{if(c.on||c.t.startsWith('*'))right.push(i)});
+    return{no,text:get('câu hỏi').t,options:o.map(c=>c.t.replace(/^\*\s*/,'')),answer:right.length===1?right[0]:-1,topic:get('chủ đề').t}})};
+}
+async function readQuestions(f){
+  if(/\.docx$/i.test(f.name))return readDocx(f);
+  if(/\.pdf$/i.test(f.name))return readPdf(f);
+  if(/\.(xlsx|xls)$/i.test(f.name))return readExcel(f);
+  throw Error('Chỉ nhận file .docx, .pdf, .xlsx, .xls');
 }
 const upQuestions=type=>run(async()=>{
   const data=await readQuestions(file('fq'));
@@ -107,7 +161,7 @@ const upQuestions=type=>run(async()=>{
   const x=await api('importQuestions',data);
   alert(`Đã thêm ${x.n} câu`+(x.bad.length?`. Bỏ qua câu thứ: ${x.bad.join(', ')}`:''));await load();
 });
-const fileQ='<input id="fq" type="file" accept=".docx,.xlsx,.xls"><p>Word: viết "Câu 1:", các đáp án A. B. C. D., đáp án đúng gạch chân hoặc có dấu *. <a href="#" onclick="mauCH();return false">Tải mẫu Excel</a></p>';
+const fileQ='<input id="fq" type="file" accept=".docx,.pdf,.xlsx,.xls"><p>Word, PDF: viết "Câu 1:", các đáp án A. B. C. D. Đáp án đúng tô đỏ, gạch chân hoặc có dấu * ở đầu. <a href="#" onclick="mauCH();return false">Tải mẫu Excel</a></p>';
 let gc;
 const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length*100)/100:'';
 function grades(){
@@ -135,7 +189,7 @@ function exportGrades(){
 }
 let fd='', mk=false;
 function createForms(type){
-  return box('Tạo từ file Word hoặc Excel',`<input id="ft" placeholder="Tiêu đề">${classSel().replace('id="cls"','id="fc"')}${tab===1?'<label>Số phút<input id="fm" type="number" value="45"></label>':''}${fileQ}<button onclick="upQuestions('${type}')">Tải lên và giao cho lớp</button>`)+box(tab===1?'Tạo đề từ ngân hàng câu hỏi':'Giao bài từ ngân hàng câu hỏi',`<input id="t" placeholder="Tiêu đề">${classSel()}${topicSel()}<label>Số câu<input id="n" type="number" value="10"></label>${tab===1?'<label>Số phút<input id="min" type="number" value="45"></label>':''}<button onclick="add('exams',{type:'${type}',folder:fd,title:v('t'),classId:v('cls'),topic:v('topic'),n:v('n'),minutes:${tab===1?"+v('min')":0}})">Giao cho lớp</button>`);
+  return box('Tạo từ file Word, PDF hoặc Excel',`<input id="ft" placeholder="Tiêu đề">${classSel().replace('id="cls"','id="fc"')}${tab===1?'<label>Số phút<input id="fm" type="number" value="45"></label>':''}${fileQ}<button onclick="upQuestions('${type}')">Tải lên và giao cho lớp</button>`)+box(tab===1?'Tạo đề từ ngân hàng câu hỏi':'Giao bài từ ngân hàng câu hỏi',`<input id="t" placeholder="Tiêu đề">${classSel()}${topicSel()}<label>Số câu<input id="n" type="number" value="10"></label>${tab===1?'<label>Số phút<input id="min" type="number" value="45"></label>':''}<button onclick="add('exams',{type:'${type}',folder:fd,title:v('t'),classId:v('cls'),topic:v('topic'),n:v('n'),minutes:${tab===1?"+v('min')":0}})">Giao cho lớp</button>`);
 }
 const day=t=>t?new Date(t).toLocaleDateString('vi-VN'):'';
 const results=a=>`<table><tr><th>Họ tên<th>Điểm<th>Rời trang<th>Ghi chú</tr>${a.map(x=>`<tr><td>${esc(D.students.find(s=>s.id===x.student)?.name)}<td>${x.score??'đang làm'}<td>${x.away??''}<td>${x.late?'nộp muộn':''}</tr>`).join('')}</table>`;

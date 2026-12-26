@@ -62,16 +62,16 @@ const nm = n => String(n ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').sli
 const hash = (cid, p) => crypto.createHash('sha256').update(cid + p).digest('hex');
 function parseText(text) {
   return String(text).normalize('NFC').split(/^\s*Câu\s*\d+\s*[:.]/im).map((block, k) => {
-    const options = [], head = []; let answer = -1;
+    const options = [], head = []; let answer = -1, marks = 0;
     block.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
       const parts = /^\*?\s*A\s*[.)]/.test(l) ? l.split(/(?:\t|\s{2,})\s*(?=\*?\s*[BCD]\s*[.)])/) : [l];
       parts.forEach(p => {
         const m = p.trim().match(/^(\*?)\s*[A-D]\s*[.)]\s*(.+)/);
-        if (m) { if (m[1]) answer = options.length; options.push(m[2].trim()); }
+        if (m) { if (m[1]) { answer = options.length; marks++; } options.push(m[2].trim()); }
         else if (!options.length) head.push(p);
       });
     });
-    return { no: k, text: head.join(' '), options, answer };
+    return { no: k, text: head.join(' '), options, answer: marks === 1 ? answer : -1 };
   }).slice(1);
 }
 
