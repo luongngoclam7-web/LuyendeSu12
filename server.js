@@ -77,16 +77,17 @@ function parseText(text) {
 
 const teacher = {
   importStudents({ classId, list }) {
-    need(db.classes.some(c => c.id === classId), 'Hãy tạo và chọn lớp');
     let added = 0, updated = 0;
-    for (const r of list || []) {
-      const name = nm(r.name), pin = String(r.pin || '');
-      if (!name) continue;
-      need(!pin || /^\d{4}$/.test(pin), 'PIN của ' + name + ' phải gồm 4 chữ số');
-      let s = db.students.find(s => s.classId === classId && nm(s.name).toLowerCase() === name.toLowerCase());
-      if (!s) { s = { id: uid(), classId, name, secret: '' }; db.students.push(s); added++; }
-      else if (pin) updated++;
-      if (pin) s.secret = hash(classId, pin);
+    const same = (a, b) => nm(a).toLowerCase() === nm(b).toLowerCase();
+    const rows = (list || []).filter(r => nm(r.name));
+    need(rows.every(r => nm(r.lop) || db.classes.some(c => c.id === classId)), 'Hãy điền cột Lớp hoặc chọn lớp');
+    for (const r of rows) {
+      let c = nm(r.lop) ? db.classes.find(c => same(c.name, r.lop)) : db.classes.find(c => c.id === classId);
+      if (!c) { c = { id: uid(), name: nm(r.lop), code: pin6() }; db.classes.push(c); }
+      const name = nm(r.name), sbd = nm(r.sbd), mine = db.students.filter(s => s.classId === c.id);
+      let s = sbd ? mine.find(s => s.sbd === sbd) || mine.find(s => !s.sbd && same(s.name, name)) : mine.find(s => same(s.name, name));
+      if (s) updated++; else { s = { id: uid(), classId: c.id }; db.students.push(s); added++; }
+      Object.assign(s, { name, sbd: sbd || s.sbd || '', phone: nm(r.phone) || s.phone || '', email: nm(r.email) || s.email || '' });
     }
     save(); return { added, updated };
   },
@@ -197,12 +198,13 @@ function handle(b, ip) {
   }
   if (b.a === 'join') {
     const c = db.classes.find(c => c.code === String(b.code).trim()); need(c, 'Mã lớp không đúng');
-    const name = nm(b.name); need(name && /^\d{4}$/.test(b.pin), 'Nhập họ tên và mã PIN 4 số');
-    const secret = hash(c.id, b.pin);
-    let s = db.students.find(s => s.classId === c.id && nm(s.name).toLowerCase() === name.toLowerCase());
-    if (!s) { s = { id: uid(), classId: c.id, name, secret }; db.students.push(s); }
-    if (!s.secret) { s.secret = secret; save(); }
-    guard(c.id + name.toLowerCase(), s.secret === secret, 'Sai mã PIN');
+    const name = nm(b.name), sbd = nm(b.sbd); need(name && sbd, 'Nhập họ tên và số báo danh');
+    const mine = db.students.filter(s => s.classId === c.id), found = mine.filter(s => nm(s.name).toLowerCase() === name.toLowerCase());
+    let s = found.find(s => s.sbd === sbd) || found.find(s => !s.sbd);
+    const taken = mine.some(x => x !== s && x.sbd === sbd);
+    guard(c.id + name.toLowerCase(), !taken && (s || !found.length), 'Số báo danh không đúng');
+    if (!s) { s = { id: uid(), classId: c.id, name }; db.students.push(s); }
+    if (!s.sbd) { s.sbd = sbd; save(); }
     const token = uid(); db.sessions[token] = { role: 'student', id: s.id }; save(); return { token, role: 'student' };
   }
   const ses = db.sessions[b.token];
