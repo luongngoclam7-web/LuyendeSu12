@@ -5,7 +5,7 @@ const PASS = process.env.ADMIN_PASS || crypto.randomBytes(5).toString('hex');
 const FILE = path.join(__dirname, 'data.json');
 const uid = () => crypto.randomBytes(8).toString('hex');
 const pin6 = () => String(crypto.randomInt(100000, 1000000));
-const COLS = ['classes', 'students', 'questions', 'exams', 'attempts', 'courses', 'contents', 'folders'];
+const COLS = ['classes', 'students', 'questions', 'exams', 'attempts', 'courses', 'contents', 'folders', 'banks'];
 
 // Có 2 biến UPSTASH_... thì lưu dữ liệu trên Upstash, không thì lưu vào data.json
 const URL_ = process.env.UPSTASH_REDIS_REST_URL, KEY = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -18,7 +18,7 @@ let db = { sessions: {} };
 async function load() {
   // Đọc lỗi thì dừng hẳn, để không ghi đè dữ liệu cũ bằng dữ liệu trống
   const raw = URL_ ? await redis(['GET', 'sudb']) : fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : null;
-  if (raw) { db = JSON.parse(raw); db.folders ||= []; return; }
+  if (raw) { db = JSON.parse(raw); db.folders ||= []; db.banks ||= []; return; }
   COLS.forEach(c => db[c] = []);
   [['Ai lãnh đạo trận Bạch Đằng năm 938?', 'Ngô Quyền', 'Lê Hoàn', 'Trần Hưng Đạo', 'Lý Thường Kiệt'],
    ['Lý Công Uẩn dời đô ra Thăng Long năm nào?', '1010', '968', '1054', '1225'],
@@ -108,8 +108,9 @@ const teacher = {
   },
   data: () => ({ ...db, sessions: undefined, students: db.students.map(({ secret, ...s }) => s) }),
   add({ col, item }) {
-    need(['classes', 'questions', 'exams', 'courses', 'contents', 'folders'].includes(col), 'Mục không hợp lệ');
+    need(['classes', 'questions', 'exams', 'courses', 'contents', 'folders', 'banks'].includes(col), 'Mục không hợp lệ');
     const x = { ...item, id: uid() };
+    if (col === 'banks') { x.name = nm(x.name); need(x.name && !db.banks.some(b => b.name === x.name), 'Tên ngân hàng trống hoặc đã có'); }
     if (col === 'classes') x.code = pin6();
     if (col === 'questions') need(x.text && x.options?.length >= 2 && x.options[x.answer] !== undefined, 'Câu hỏi thiếu nội dung hoặc đáp án');
     if (col === 'exams') {
@@ -119,6 +120,12 @@ const teacher = {
       need(db.classes.some(c => c.id === x.classId), 'Hãy tạo và chọn lớp');
     }
     db[col].push(x); save();
+  },
+  classUpdate({ id, name, year }) {
+    const c = db.classes.find(c => c.id === id); need(c, 'Không tìm thấy lớp');
+    if (name) c.name = nm(name);
+    if (year) c.year = nm(year);
+    save();
   },
   examUpdate({ ids, title, folder, closed }) {
     db.exams.filter(e => ids?.includes(e.id)).forEach(e => {
@@ -132,8 +139,13 @@ const teacher = {
     const e = db.exams.find(e => e.id === id); need(e && db.classes.some(c => c.id === classId), 'Không tìm thấy đề hoặc lớp');
     db.exams.push({ ...e, id: uid(), classId, at: Date.now(), closed: false }); save();
   },
+  delBank({ name }) {
+    db.questions = db.questions.filter(q => q.topic !== name);
+    db.banks = db.banks.filter(b => b.name !== name); save();
+  },
   del({ col, id }) {
     need(COLS.includes(col), 'Mục không hợp lệ');
+    if (col === 'classes') db.students = db.students.filter(s => s.classId !== id);
     if (col === 'folders') db.exams.forEach(e => { if (e.folder === id) e.folder = ''; });
     db[col] = db[col].filter(x => x.id !== id); save();
   },

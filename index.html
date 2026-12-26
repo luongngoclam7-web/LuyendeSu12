@@ -24,6 +24,15 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 .card{padding:28px 14px;font-weight:600}.card span{display:block;font-size:32px}
 .bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.bar input{flex:1;min-width:180px;margin:0}
 .alt{background:#fff;color:var(--dong);border:1px solid var(--line)}
+.bar .auto{width:auto;margin:0}.grid.wide{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.klass{cursor:pointer}.klass[hidden]{display:none}.klass a{color:inherit;text-decoration:none}
+.row0{display:flex;justify-content:space-between;align-items:center;gap:8px}.meta{margin-top:14px;font-size:13px;opacity:.75}
+.dots{width:48px;margin:0;border:0;appearance:none;text-align:center;font-size:20px;cursor:pointer}
+.empty{text-align:center;padding:60px 18px}.ico{font-size:52px}
+.left{text-align:left;min-height:130px}.tile[hidden]{display:none}
+.split{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}.full{width:100%;margin-bottom:12px}
+.side{display:block;width:100%;text-align:left;background:none;color:var(--ink)}.side.on{background:var(--bg);color:var(--dong);font-weight:600}
+@media(max-width:700px){.split{grid-template-columns:1fr}}
 .login{max-width:380px;margin:6vh auto;padding:16px}
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
@@ -55,10 +64,10 @@ const enter=(a,d)=>run(async()=>{const j=await api(a,d);token=sessionStorage.t=j
 const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm'];
 const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live'];
 async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
-function go(i){tab=i;fd='';mk=false;run(load)}
+function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;bank='';bm=false;cat='';gf='';run(load)}
 function draw(){
   const names=role==='teacher'?T:S;
-  $('#root').innerHTML=`<div class="app"><nav><h2>ExamPro</h2>${role==='teacher'?`<button class="${tab<0?'on':''}" onclick="go(-1)">Màn hình chính</button>`:''}${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}<button onclick="out()">Đăng xuất</button></nav><main><h1>${names[tab]||'Màn hình chính'}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
+  $('#root').innerHTML=`<div class="app"><nav><h2>ExamPro</h2>${role==='teacher'?`<button class="${tab<0?'on':''}" onclick="go(-1)">Màn hình chính</button>`:''}${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}<button onclick="out()">Đăng xuất</button></nav><main><h1>${role==='teacher'&&tab===0?'Danh sách lớp':names[tab]||'Màn hình chính'}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
 }
 const box=(h,b)=>`<div class="box"><h2>${h}</h2>${b}</div>`;
 const rows=(col,list,f)=>list.map(x=>`<div class="row"><div>${f(x)}</div><button onclick="del('${col}','${x.id}')">Xóa</button></div>`).join('')||'<p>Chưa có mục nào. Hãy thêm ở khung phía trên.</p>';
@@ -157,7 +166,7 @@ async function readQuestions(f){
 const upQuestions=type=>run(async()=>{
   const data=await readQuestions(file('fq'));
   if(type){const title=v('ft').trim();if(!title)throw Error('Hãy nhập tiêu đề');data.topic=title;data.exam={type,folder:fd,title,classId:v('fc'),minutes:type==='exam'?+v('fm'):0}}
-  else data.topic=v('tp')||'Chung';
+  else{data.topic=v('tp');data.rows?.forEach(q=>q.topic=data.topic)}
   const x=await api('importQuestions',data);
   alert(`Đã thêm ${x.n} câu`+(x.bad.length?`. Bỏ qua câu thứ: ${x.bad.join(', ')}`:''));await load();
 });
@@ -202,6 +211,8 @@ function examView(type){
   const rows=list.map(e=>{const a=took(e);return `<tr data-n="${esc(e.title.toLowerCase())}"><td><input type="checkbox" class="sel" value="${e.id}"><td><b>${esc(e.title)}</b><br><small>${e.qs.length} câu${e.minutes?', '+e.minutes+' phút':''}</small>
     <td><details><summary>${a.filter(x=>x.done).length} bài</summary>${results(a)}</details><td><button class="alt" onclick="upd(['${e.id}'],{closed:${!e.closed}})">${e.closed?'Đã đóng':'Đang mở'}</button><td>${esc(D.classes.find(c=>c.id===e.classId)?.name)}<td>${day(e.at)}
     <td><select onchange="act('${e.id}',this.value)"><option value="">Thao tác</option><option value="ren">Đổi tên</option><option value="del">Xóa</option>${D.classes.filter(c=>c.id!==e.classId).map(c=>`<option value="${c.id}">Giao thêm lớp ${esc(c.name)}</option>`).join('')}</select></tr>`}).join('');
+  if(!all.length&&!folders.length&&!mk){const w=type==='exam'?'đề thi':'bài tập';
+    return `<div class="box empty"><div class="ico">📝</div><h2>Chưa có ${w} nào</h2><p>Tạo ${w} rồi giao cho lớp để học sinh làm bài.</p><button onclick="mk=true;draw()">+ Tạo ${w}</button> <button class="alt" onclick="newFolder('${type}')">Tạo thư mục</button></div>`;}
   return bar+(mk?createForms(type):'')+(recent&&!cur?`<h2>Mới tạo gần đây</h2><div class="grid">${recent}</div>`:'')
     +box(cur?`<a href="#" onclick="fd='';draw();return false">Tất cả</a> / ${esc(cur.name)}`:'Tất cả',
     `<select onchange="move(this.value)"><option value="-">Chuyển mục đã chọn vào...</option><option value="">Ngoài thư mục</option>${folders.map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select>`
@@ -219,14 +230,72 @@ function act(id,x){
 }
 const ICON=['👥','📁','📝','🎓','🏛️','📚','🏆','📊'];
 const home=()=>`<div class="grid">${T.map((n,i)=>`<button class="tile card" onclick="go(${i})"><span>${ICON[i]}</span>${n}</button>`).join('')}</div>`;
+let open_='', adding=false, tools=false, yf='', asc=true;
+const nowYear=()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+' - '+(y+1)};
+const yr=c=>c.year||nowYear();
+const size=c=>D.students.filter(s=>s.classId===c.id).length;
+function classView(){
+  const c=D.classes.find(c=>c.id===open_); if(c)return classDetail(c);
+  const years=[...new Set(D.classes.map(yr))].sort().reverse();
+  const list=D.classes.filter(c=>!yf||yr(c)===yf).sort((a,b)=>(asc?1:-1)*a.name.localeCompare(b.name,'vi',{numeric:true}));
+  return `<p>${D.classes.length} lớp</p><div class="bar"><input placeholder="Tìm kiếm theo tên lớp" oninput="findClass(this.value)">
+  <button class="alt" onclick="asc=!asc;draw()">Tên ${asc?'A đến Z':'Z đến A'}</button>
+  <select class="auto" onchange="yf=this.value;draw()"><option value="">Tất cả năm học</option>${years.map(y=>`<option ${y===yf?'selected':''}>${esc(y)}</option>`).join('')}</select>
+  <button class="alt" onclick="tools=!tools;adding=false;draw()">Nhập từ Excel</button><button onclick="adding=!adding;tools=false;draw()">+ Thêm lớp</button></div>`
+  +(adding?box('Thêm lớp',`<input id="t" placeholder="Tên lớp, ví dụ Lớp 12B2"><input id="y" value="${nowYear()}" placeholder="Năm học"><button onclick="if(v('t').trim()){adding=false;add('classes',{name:v('t').trim(),year:v('y')})}">Tạo lớp</button>`):'')
+  +(tools?importBox():'')
+  +`<div class="grid wide">${list.map(c=>`<div class="tile klass" data-c="${esc(c.name.toLowerCase())}" onclick="openClass('${c.id}')">
+    <div class="row0"><b><a href="#" onclick="return false">${esc(c.name)}</a></b><select class="dots" aria-label="Tùy chọn lớp" onclick="event.stopPropagation()" onchange="classAct('${c.id}',this.value);this.value=''"><option value="">⋯</option><option value="name">Đổi tên</option><option value="year">Đổi năm học</option><option value="del">Xóa lớp</option></select></div>
+    <div class="row0 meta"><span>Sĩ số: ${size(c)}</span><span>Năm học: ${esc(yr(c))}</span></div></div>`).join('')||'<p>Chưa có lớp nào. Bấm "+ Thêm lớp" để tạo.</p>'}</div>`;
+}
+const importBox=()=>box('Thêm học sinh từ Excel',`${classSel().replace('id="cls"','id="fc"').replace(`value="${open_}"`,`value="${open_}" selected`)}<input id="fs" type="file" accept=".xlsx,.xls"><p>Cần cột "Họ và tên" và số báo danh. Nếu cột Lớp trống, học sinh vào lớp đã chọn ở trên. <a href="#" onclick="mauHS();return false">Tải file mẫu</a></p><button onclick="upStudents()">Thêm danh sách</button>`);
+function classDetail(c){
+  const l=D.students.filter(s=>s.classId===c.id).sort((a,b)=>String(a.sbd||'').localeCompare(String(b.sbd||''),'vi',{numeric:true}));
+  return `<div class="bar"><button class="alt" onclick="openClass('')">Quay lại</button><button onclick="tools=!tools;draw()">Nhập từ Excel</button></div>`+(tools?importBox():'')
+  +box(`${esc(c.name)}, mã lớp ${c.code}`,`<p>Sĩ số: ${l.length}. Năm học: ${esc(yr(c))}</p>`+(l.length?`<table><tr><th>SBD<th>Họ tên<th>Điện thoại<th>Email<th></tr>${l.map(x=>`<tr><td>${esc(x.sbd)}<td>${esc(x.name)}<td>${esc(x.phone)}<td>${esc(x.email)}<td><button class="alt" onclick="del('students','${x.id}')">Xóa</button></tr>`).join('')}</table>`:'<p>Lớp chưa có học sinh.</p>'));
+}
+const openClass=id=>{open_=id;tools=false;draw()};
+const findClass=t=>document.querySelectorAll('[data-c]').forEach(e=>e.hidden=!e.dataset.c.includes(t.toLowerCase()));
+function classAct(id,x){
+  const c=D.classes.find(c=>c.id===id);
+  if(x==='del'){if(confirm(`Xóa ${c.name} và toàn bộ học sinh trong lớp?`))run(async()=>{await api('del',{col:'classes',id});await load()})}
+  else if(x){const t=prompt(x==='name'?'Tên lớp mới':'Năm học',x==='name'?c.name:yr(c));if(t&&t.trim())run(async()=>{await api('classUpdate',{id,[x]:t.trim()});await load()})}
+}
+let bank='', bm=false, gf='', cat='';
+const GRADES=['Khối 10','Khối 11','Khối 12','Khác'];
+const gradeSel=(id,v)=>`<select id="${id}">${GRADES.map(g=>`<option ${g===v?'selected':''}>${g}</option>`).join('')}</select>`;
+const filterGrade=()=>`<select class="auto" onchange="gf=this.value;draw()"><option value="">Tất cả khối</option>${GRADES.map(g=>`<option ${g===gf?'selected':''}>${g}</option>`).join('')}</select>`;
+const findCard=t=>document.querySelectorAll('[data-k]').forEach(e=>e.hidden=!e.dataset.k.includes(t.toLowerCase()));
+const banks=()=>{const l=(D.banks||[]).slice();topics().forEach(t=>{if(!l.some(b=>b.name===t))l.push({name:t,grade:'Khác'})});return l};
+const openBank=i=>{bank=i<0?'':banks()[i].name;draw()};
+const dropBank=()=>{if(confirm(`Xóa ngân hàng "${bank}" và mọi câu hỏi trong đó?`))run(async()=>{await api('delBank',{name:bank});bank='';await load()})};
+function bankView(){
+  if(bank){const qs=D.questions.filter(q=>q.topic===bank);
+    return `<div class="bar"><button class="alt" onclick="openBank(-1)">Quay lại</button><button class="alt" onclick="dropBank()">Xóa ngân hàng</button></div>`
+    +box('Thêm câu hỏi vào '+esc(bank),`<input id="tp" type="hidden" value="${esc(bank)}"><textarea id="bulk" rows="6" placeholder="Câu 1: Nội dung câu hỏi&#10;*A. Đáp án đúng&#10;B. ...&#10;C. ...&#10;D. ..."></textarea><button onclick="run(async()=>{const r=await api('importQuestions',{text:v('bulk'),topic:v('tp')});alert('Đã thêm '+r.n+' câu'+(r.bad.length?', bỏ qua câu thứ '+r.bad:''));await load()})">Thêm câu hỏi</button><p>Hoặc chọn file:</p>${fileQ}<button onclick="upQuestions()">Nhập từ file</button>`)
+    +box(qs.length+' câu hỏi',rows('questions',qs,q=>`<b>${esc(q.text)}</b><br>Đáp án: ${esc(q.options[q.answer])}`));}
+  const all=banks();
+  return `<p>${all.length} ngân hàng</p><div class="bar"><input placeholder="Tìm ngân hàng câu hỏi" oninput="findCard(this.value)">${filterGrade()}<button onclick="bm=!bm;draw()">+ Tạo ngân hàng mới</button></div>`
+  +(bm?box('Ngân hàng mới',`<input id="t" placeholder="Ví dụ Ngân hàng câu hỏi Lịch sử 11">${gradeSel('g','Khối 12')}<button onclick="if(v('t').trim()){bm=false;add('banks',{name:v('t'),grade:v('g')})}">Tạo</button>`):'')
+  +`<div class="grid wide">${all.map((b,i)=>!gf||b.grade===gf?`<button class="tile left" data-k="${esc(b.name.toLowerCase())}" onclick="openBank(${i})"><b>${esc(b.name)}</b><br><br><small>${esc(b.grade)}, Lịch sử<br>${D.questions.filter(q=>q.topic===b.name).length} câu hỏi</small></button>`:'').join('')||'<p>Chưa có ngân hàng nào.</p>'}</div>`;
+}
+const CATS=['Bài tập, đề thi','Tài liệu tham khảo','Bài giảng video','Slide PowerPoint','Kế hoạch bài giảng'];
+function storeView(){
+  const l=D.contents.filter(x=>(!cat||(x.cat||CATS[1])===cat)&&(!gf||x.grade===gf)).reverse();
+  return `<div class="bar"><input placeholder="Tìm kiếm tài liệu" oninput="findCard(this.value)">${filterGrade()}</div><div class="split"><div><button class="full" onclick="bm=!bm;draw()">+ Thêm nội dung</button>
+  <div class="box">${['',...CATS].map((c,i)=>`<button class="side ${c===cat?'on':''}" onclick="cat=${i?`CATS[${i-1}]`:"''"};draw()">${c||'Tất cả tài liệu'}</button>`).join('')}</div></div><div>`
+  +(bm?box('Thêm nội dung',`<input id="t" placeholder="Tiêu đề"><select id="ct">${CATS.map(c=>`<option ${c===cat?'selected':''}>${c}</option>`).join('')}</select>${gradeSel('g','Khối 12')}${classSel(true)}<textarea id="b" rows="4" placeholder="Nội dung hoặc link Drive, YouTube"></textarea><button onclick="if(v('t').trim()){bm=false;add('contents',{title:v('t'),cat:v('ct'),grade:v('g'),classId:v('cls'),body:v('b')})}">Lưu</button>`):'')
+  +`<div class="grid wide">${l.map(x=>`<div class="tile" data-k="${esc(x.title.toLowerCase())}"><b>${esc(x.title)}</b><br><small>${esc(x.grade||'Khác')}, ${esc(x.cat||CATS[1])}</small><details><summary>Xem</summary>${link(x.body)}</details><button class="alt" onclick="del('contents','${x.id}')">Xóa</button></div>`).join('')||'<p>Chưa có tài liệu. Bấm "+ Thêm nội dung".</p>'}</div></div></div>`;
+}
 function tView(){
   if(tab<0)return home();
   if(tab===7)return gradeView();
-  if(tab===0)return box('Thêm lớp',`<input id="t" placeholder="Tên lớp, ví dụ 12A1"><button onclick="add('classes',{name:v('t')})">Tạo lớp</button>`)+box('Thêm học sinh từ Excel',`${classSel().replace('id="cls"','id="fc"')}<input id="fs" type="file" accept=".xlsx,.xls"><p>Cần cột "Họ và tên". Số điện thoại, email có thể để trống. Nếu cột Lớp trống, học sinh vào lớp đã chọn ở trên. <a href="#" onclick="mauHS();return false">Tải file mẫu</a></p><button onclick="upStudents()">Thêm danh sách</button>`)+box('Danh sách lớp',rows('classes',D.classes,c=>{const s=D.students.filter(s=>s.classId===c.id);return `<b>${esc(c.name)}</b>, mã lớp <b>${c.code}</b><details><summary>${s.length} học sinh</summary><table><tr><th>SBD<th>Họ tên<th>Điện thoại<th>Email<th></tr>${s.map(x=>`<tr><td>${esc(x.sbd)}<td>${esc(x.name)}<td>${esc(x.phone)}<td>${esc(x.email)}<td><a href="#" onclick="del('students','${x.id}');return false">xóa</a></tr>`).join('')}</table></details>`}));
+  if(tab===0)return classView();
   if(tab===1||tab===2)return examView(tab===1?'exam':'homework');
+  if(tab===5)return storeView();
   if(tab===3||tab===5){const col=tab===3?'courses':'contents';
     return box(tab===3?'Tạo khóa học':'Thêm tài liệu',`<input id="t" placeholder="Tiêu đề">${classSel(true)}<textarea id="b" rows="5" placeholder="${tab===3?'Mỗi bài học một dòng, kèm link video nếu có':'Nội dung hoặc link Drive, YouTube'}"></textarea><button onclick="add('${col}',{title:v('t'),classId:v('cls'),body:v('b')})">Lưu</button>`)+box('Đã lưu',rows(col,D[col],x=>`<b>${esc(x.title)}</b><br>${link(x.body)}`));}
-  if(tab===4)return box('Nhập nhiều câu cùng lúc',`<input id="tp" placeholder="Chủ đề, ví dụ Lịch sử 12"><textarea id="bulk" rows="8" placeholder="Câu 1: Nội dung câu hỏi&#10;*A. Đáp án đúng&#10;B. ...&#10;C. ...&#10;D. ..."></textarea><button onclick="run(async()=>{const r=await api('importQuestions',{text:v('bulk'),topic:v('tp')||'Chung'});alert('Đã thêm '+r.n+' câu'+(r.bad.length?', bỏ qua câu thứ '+r.bad:''));await load()})">Thêm câu hỏi</button><p>Hoặc chọn file (dùng chủ đề ở ô trên):</p>${fileQ}<button onclick="upQuestions()">Nhập từ file</button>`)+box(D.questions.length+' câu hỏi',rows('questions',D.questions,q=>`<b>${esc(q.text)}</b><br>Đáp án: ${esc(q.options[q.answer])} (${esc(q.topic)})`));
+  if(tab===4)return bankView();
   return box('Mở phòng thi đấu',`${topicSel()}<label>Số câu<input id="n" type="number" value="10"></label><label>Giây mỗi câu<input id="sec" type="number" value="20"></label><button onclick="run(async()=>live(await api('liveNew',{topic:v('topic'),n:v('n'),sec:v('sec')})))">Mở phòng</button>`);
 }
 function sView(){
