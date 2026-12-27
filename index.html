@@ -39,6 +39,8 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 .opts{margin-bottom:8px}.ans{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px}.ans input{margin:0;border:0;background:none}.ans button{background:var(--bg);color:var(--ink)}
 .ans.right{border-color:#1b7a4a;background:#e8f6ee}.ans.right button{background:#1b7a4a;color:#fff}.big.opts button{min-height:0}.big.opts .ans.right button{background:#1b7a4a}.big.opts .ans button:not(:only-child){min-height:36px}.warn{color:var(--son)}.ans{margin-bottom:6px}.ans input{flex:1}.ans button.on{background:#1b7a4a;color:#fff}.nums .wide{grid-column:1/-1}
 @media(max-width:700px){.split.right{grid-template-columns:1fr}.panel{position:static}}
+.who{display:flex;gap:10px;align-items:center;min-width:200px}.av{width:40px;height:40px;border-radius:50%;background:var(--bg);color:var(--dong);display:grid;place-items:center;font-weight:600;flex:none}
+tr[hidden]{display:none}.nowrap{white-space:nowrap}td input[type=checkbox],th input[type=checkbox]{width:auto;margin:0}
 .login{max-width:380px;margin:6vh auto;padding:16px}
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
@@ -63,7 +65,7 @@ function stop(){gen++;clearInterval(clock);exam=null}
 function login(){
   stop();
   $('#root').innerHTML=`<div class="login"><h1>ExamPro</h1>
-  <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp"><input id="name" placeholder="Họ và tên"><input id="sbd" placeholder="Số báo danh"><button onclick="enter('join',{code:v('code'),name:v('name'),sbd:v('sbd')})">Vào lớp</button></div>
+  <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp" value="${esc(new URLSearchParams(location.search).get('lop'))}"><input id="name" placeholder="Họ và tên"><input id="sbd" placeholder="Số báo danh"><button onclick="enter('join',{code:v('code'),name:v('name'),sbd:v('sbd')})">Vào lớp</button></div>
   <div class="box"><h2>Giáo viên</h2><input id="pass" type="password" placeholder="Mật khẩu"><button onclick="enter('login',{pass:v('pass')})">Đăng nhập</button></div></div>`;
 }
 const enter=(a,d)=>run(async()=>{const j=await api(a,d);token=sessionStorage.t=j.token;role=sessionStorage.r=j.role;tab=j.role==='teacher'?-1:0;await load()});
@@ -259,12 +261,43 @@ function classView(){
     <div class="row0 meta"><span>Sĩ số: ${size(c)}</span><span>Năm học: ${esc(yr(c))}</span></div></div>`).join('')||'<p>Chưa có lớp nào. Bấm "+ Thêm lớp" để tạo.</p>'}</div>`;
 }
 const importBox=()=>box('Thêm học sinh từ Excel',`${classSel().replace('id="cls"','id="fc"').replace(`value="${open_}"`,`value="${open_}" selected`)}<input id="fs" type="file" accept=".xlsx,.xls"><p>Cần cột "Họ và tên" và số báo danh. Nếu cột Lớp trống, học sinh vào lớp đã chọn ở trên. <a href="#" onclick="mauHS();return false">Tải file mẫu</a></p><button onclick="upStudents()">Thêm danh sách</button>`);
+let ct=0, sf=null;
+const initials=n=>n.trim().split(/\s+/).slice(-2).map(w=>w[0]).join('').toUpperCase();
+const sorted=c=>D.students.filter(s=>s.classId===c.id).sort((a,b)=>String(a.sbd||'').localeCompare(String(b.sbd||''),'vi',{numeric:true}));
+const doneOf=(c,s,type)=>{const l=D.exams.filter(e=>e.classId===c.id&&e.type===type);return l.length?`<b>${l.filter(e=>D.attempts.some(a=>a.exam===e.id&&a.student===s.id&&a.done)).length}</b>/${l.length}`:'–'};
 function classDetail(c){
-  const l=D.students.filter(s=>s.classId===c.id).sort((a,b)=>String(a.sbd||'').localeCompare(String(b.sbd||''),'vi',{numeric:true}));
-  return `<div class="bar"><button class="alt" onclick="openClass('')">Quay lại</button><button onclick="tools=!tools;draw()">Nhập từ Excel</button></div>`+(tools?importBox():'')
-  +box(`${esc(c.name)}, mã lớp ${c.code}`,`<p>Sĩ số: ${l.length}. Năm học: ${esc(yr(c))}</p>`+(l.length?`<table><tr><th>SBD<th>Họ tên<th>Điện thoại<th>Email<th></tr>${l.map(x=>`<tr><td>${esc(x.sbd)}<td>${esc(x.name)}<td>${esc(x.phone)}<td>${esc(x.email)}<td><button class="alt" onclick="del('students','${x.id}')">Xóa</button></tr>`).join('')}</table>`:'<p>Lớp chưa có học sinh.</p>'));
+  const l=sorted(c), menu=['Danh sách học sinh','Bài tập, đề thi','Bảng tin','Bảng điểm','Khóa học trong lớp'];
+  let body='';
+  if(ct===0){
+    const x=sf&&(D.students.find(s=>s.id===sf)||{});
+    body=`<div class="bar"><input placeholder="Tìm theo tên, SĐT, email, SBD" oninput="findCard(this.value)"><button class="alt" onclick="exportList()">Xuất danh sách HS</button><button class="alt" onclick="gc=open_;exportGrades()">Xuất bảng điểm</button><button onclick="sf='new';draw()">+ Thêm</button><button class="alt" onclick="tools=!tools;draw()">Nhập từ Excel</button></div>`
+    +(tools?importBox():'')
+    +(sf?box(sf==='new'?'Thêm học sinh':'Sửa học sinh',[['name','Họ và tên'],['sbd','Số báo danh'],['phone','Số điện thoại'],['email','Email']].map(([k,t])=>`<input id="s_${k}" placeholder="${t}" value="${esc(x[k])}">`).join('')+`<button onclick="saveStudent()">Lưu</button> <button class="alt" onclick="sf=null;draw()">Hủy</button>`):'')
+    +box(l.length+' học sinh',l.length?`<table><tr><th><input type="checkbox" aria-label="Chọn tất cả" onchange="document.querySelectorAll('.pick').forEach(e=>e.checked=this.checked)"><th>STT<th>Họ và tên<th>Số báo danh<th>Bài tập đã làm<th>Đề thi đã làm<th></tr>${l.map((s,i)=>`<tr data-k="${esc([s.name,s.sbd,s.phone,s.email].join(' ').toLowerCase())}"><td><input type="checkbox" class="pick" value="${s.id}"><td>${i+1}<td><div class="who"><span class="av">${esc(initials(s.name))}</span><div><b>${esc(s.name)}</b><br><small>ID ${s.id.slice(0,8)}${s.at?', thêm ngày '+day(s.at):''}</small></div></div><td>${esc(s.sbd)}<td>${doneOf(c,s,'homework')}<td>${doneOf(c,s,'exam')}<td class="nowrap"><button class="alt" onclick="sf='${s.id}';draw();scrollTo(0,0)">Sửa</button> <button class="alt" onclick="del('students','${s.id}')">Xóa</button></tr>`).join('')}</table><button class="alt" onclick="delPicked()">Xóa mục đã chọn</button>`:'<p>Lớp chưa có học sinh. Bấm "+ Thêm" hoặc "Nhập từ Excel".</p>');
+  } else if(ct===1){
+    body=box('Bài tập, đề thi',D.exams.filter(e=>e.classId===c.id).map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br><small>${e.type==='exam'?'Đề thi':'Bài tập'}, ${e.qs.length} câu, ${e.closed?'đã đóng':'đang mở'}</small></div><span>${D.attempts.filter(a=>a.exam===e.id&&a.done).length}/${l.length} đã nộp</span></div>`).join('')||'<p>Chưa giao bài nào.</p>');
+  } else if(ct===2){
+    body=box('Đăng thông báo',`<textarea id="news" rows="3" placeholder="Nội dung gửi cả lớp"></textarea><button onclick="postNews()">Đăng</button>`)+box('Bảng tin',(c.news||[]).map(n=>`<p><small>${day(n.at)}</small><br>${link(n.text)}</p>`).join('')||'<p>Chưa có thông báo.</p>');
+  } else if(ct===3){
+    gc=c.id;const g=grades();
+    body=box('Bảng điểm',l.length?tableHtml(g.head,g.table):'<p>Lớp chưa có học sinh.</p>')+'<button onclick="exportGrades()">Xuất file Excel</button>';
+  } else body=D.courses.filter(k=>!k.classId||k.classId===c.id).map(k=>box(esc(k.title),link(k.body))).join('')||box('Khóa học trong lớp','<p>Chưa có khóa học. Tạo ở mục Khóa học.</p>');
+  return `<div class="bar"><button class="alt" onclick="openClass('')">Quay lại</button></div><div class="row0"><div><h2>${esc(c.name)}</h2><p>${l.length} học sinh, ${esc(yr(c))}, mã lớp <b>${c.code}</b></p></div><button class="alt" onclick="share('${c.code}')">Chia sẻ</button></div>
+  <div class="split"><div class="box">${menu.map((m,i)=>`<button class="side ${i===ct?'on':''}" onclick="ct=${i};sf=null;draw()">${m}</button>`).join('')}</div><div>${body}</div></div>`;
 }
-const openClass=id=>{open_=id;tools=false;draw()};
+const saveStudent=()=>run(async()=>{
+  const o={classId:open_};['name','sbd','phone','email'].forEach(k=>o[k]=v('s_'+k).trim());
+  if(!o.name||!o.sbd)throw Error('Hãy nhập họ tên và số báo danh');
+  if(sorted({id:open_}).some(s=>s.sbd===o.sbd&&s.id!==sf))throw Error('Số báo danh đã có trong lớp');
+  if(sf==='new')await api('importStudents',{classId:open_,list:[o]});else await api('studentUpdate',{id:sf,...o});
+  sf=null;await load()});
+const delPicked=()=>{const ids=[...document.querySelectorAll('.pick:checked')].map(e=>e.value);if(ids.length&&confirm(`Xóa ${ids.length} học sinh?`))run(async()=>{for(const id of ids)await api('del',{col:'students',id});await load()})};
+function exportList(){const c=D.classes.find(c=>c.id===open_),w=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Số báo danh','Họ và tên','Lớp','Số điện thoại','Email'],...sorted(c).map(s=>[s.sbd||'',s.name,c.name,s.phone||'',s.email||''])]),'Hoc sinh');
+  XLSX.writeFile(w,'danh-sach-'+c.name.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx')}
+const postNews=()=>run(async()=>{const text=v('news').trim();if(!text)return;await api('classUpdate',{id:open_,post:text});await load()});
+const share=code=>{const u=location.origin+'/?lop='+code;navigator.clipboard.writeText(u).then(()=>alert('Đã chép link vào lớp: '+u),()=>prompt('Link vào lớp',u))};
+const openClass=id=>{open_=id;tools=false;ct=0;sf=null;draw()};
 const findClass=t=>document.querySelectorAll('[data-c]').forEach(e=>e.hidden=!e.dataset.c.includes(t.toLowerCase()));
 function classAct(id,x){
   const c=D.classes.find(c=>c.id===id);
@@ -351,7 +384,7 @@ function tView(){
 function sView(){
   if(tab<2){const l=D.exams.filter(e=>e.type===(tab?'homework':'exam'));
     const done=l.filter(e=>e.done);
-    return box('Kết quả của bạn',`<p>Đã làm <b>${done.length}/${l.length}</b> bài${done.length?`, điểm trung bình <b>${avg(done.map(e=>e.score))}</b>`:''}</p>`)+box('Của bạn',l.map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br>${e.n} câu${e.minutes?', '+e.minutes+' phút':''}${e.done?', điểm '+e.score:''}</div>${e.closed?'<span>Đã đóng</span>':e.done&&!tab?'':`<button onclick="begin('${e.id}')">${e.done?'Làm lại':'Làm bài'}</button>`}</div>`).join('')||'<p>Giáo viên chưa giao bài.</p>');}
+    return (D.news.length?box('Bảng tin lớp',D.news.slice(0,3).map(n=>`<p>${link(n.text)}</p>`).join('')):'')+box('Kết quả của bạn',`<p>Đã làm <b>${done.length}/${l.length}</b> bài${done.length?`, điểm trung bình <b>${avg(done.map(e=>e.score))}</b>`:''}</p>`)+box('Của bạn',l.map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br>${e.n} câu${e.minutes?', '+e.minutes+' phút':''}${e.done?', điểm '+e.score:''}</div>${e.closed?'<span>Đã đóng</span>':e.done&&!tab?'':`<button onclick="begin('${e.id}')">${e.done?'Làm lại':'Làm bài'}</button>`}</div>`).join('')||'<p>Giáo viên chưa giao bài.</p>');}
   if(tab<4)return (tab===2?D.courses:D.contents).map(x=>box(esc(x.title),link(x.body))).join('')||'<p>Chưa có nội dung.</p>';
   return box('Vào phòng thi đấu','<input id="room" inputmode="numeric" placeholder="Mã phòng"><button onclick="run(async()=>live(await api(\'liveJoin\',{pin:v(\'room\')})))">Vào phòng</button>');
 }

@@ -110,7 +110,7 @@ const teacher = {
       if (!c) { c = { id: uid(), name: nm(r.lop), code: pin6() }; db.classes.push(c); }
       const name = nm(r.name), sbd = nm(r.sbd), mine = db.students.filter(s => s.classId === c.id);
       let s = sbd ? mine.find(s => s.sbd === sbd) || mine.find(s => !s.sbd && same(s.name, name)) : mine.find(s => same(s.name, name));
-      if (s) updated++; else { s = { id: uid(), classId: c.id }; db.students.push(s); added++; }
+      if (s) updated++; else { s = { id: uid(), classId: c.id, at: Date.now() }; db.students.push(s); added++; }
       Object.assign(s, { name, sbd: sbd || s.sbd || '', phone: nm(r.phone) || s.phone || '', email: nm(r.email) || s.email || '' });
     }
     save(); return { added, updated };
@@ -150,10 +150,15 @@ const teacher = {
     }
     db[col].push(x); save();
   },
-  classUpdate({ id, name, year }) {
+  studentUpdate({ id, name, sbd, phone, email }) {
+    const s = db.students.find(s => s.id === id); need(s && nm(name), 'Không tìm thấy học sinh');
+    Object.assign(s, { name: nm(name), sbd: nm(sbd), phone: nm(phone), email: nm(email) }); save();
+  },
+  classUpdate({ id, name, year, post }) {
     const c = db.classes.find(c => c.id === id); need(c, 'Không tìm thấy lớp');
     if (name) c.name = nm(name);
     if (year) c.year = nm(year);
+    if (post) (c.news ||= []).unshift({ text: String(post).slice(0, 2000), at: Date.now() });
     save();
   },
   examUpdate({ ids, title, folder, closed }) {
@@ -198,6 +203,7 @@ const student = {
     const mine = x => !x.classId || x.classId === me.classId;
     return {
       name: me.name,
+      news: db.classes.find(c => c.id === me.classId)?.news || [],
       exams: db.exams.filter(mine).map(e => {
         const a = db.attempts.find(a => a.exam === e.id && a.student === me.id);
         return { id: e.id, title: e.title, type: e.type, closed: e.closed, minutes: e.minutes, n: e.qs.length, done: !!a?.done, score: a?.score };
@@ -267,7 +273,7 @@ function handle(b, ip) {
     let s = found.find(s => s.sbd === sbd) || found.find(s => !s.sbd);
     const taken = mine.some(x => x !== s && x.sbd === sbd);
     guard(c.id + name.toLowerCase(), !taken && (s || !found.length), 'Số báo danh không đúng');
-    if (!s) { s = { id: uid(), classId: c.id, name }; db.students.push(s); }
+    if (!s) { s = { id: uid(), classId: c.id, name, at: Date.now() }; db.students.push(s); }
     if (!s.sbd) { s.sbd = sbd; save(); }
     const token = uid(); db.sessions[token] = { role: 'student', id: s.id }; save(); return { token, role: 'student' };
   }
