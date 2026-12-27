@@ -41,6 +41,8 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 @media(max-width:700px){.split.right{grid-template-columns:1fr}.panel{position:static}}
 .who{display:flex;gap:10px;align-items:center;min-width:200px}.av{width:40px;height:40px;border-radius:50%;background:var(--bg);color:var(--dong);display:grid;place-items:center;font-weight:600;flex:none}
 tr[hidden]{display:none}.nowrap{white-space:nowrap}td input[type=checkbox],th input[type=checkbox]{width:auto;margin:0}
+.split.wideleft{grid-template-columns:260px 1fr}hr{border:0;border-top:1px solid var(--line)}
+@media(max-width:700px){.split.wideleft{grid-template-columns:1fr}}
 .login{max-width:380px;margin:6vh auto;padding:16px}
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
@@ -72,7 +74,7 @@ const enter=(a,d)=>run(async()=>{const j=await api(a,d);token=sessionStorage.t=j
 const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm'];
 const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live'];
 async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
-function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;src='';bank='';bm=false;cat='';gf='';run(load)}
+function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;ex='';src='';bank='';bm=false;cat='';gf='';run(load)}
 function draw(){
   if(dr){$('#root').innerHTML=editor();return}
   const names=role==='teacher'?T:S;
@@ -213,13 +215,43 @@ function createForms(type){
 }
 const day=t=>t?new Date(t).toLocaleDateString('vi-VN'):'';
 const results=a=>`<table><tr><th>Họ tên<th>Điểm<th>Rời trang<th>Ghi chú</tr>${a.map(x=>`<tr><td>${esc(D.students.find(s=>s.id===x.student)?.name)}<td>${x.score??'đang làm'}<td>${x.away??''}<td>${x.late?'nộp muộn':''}</tr>`).join('')}</table>`;
+let ex='', ev=0, fl='done';
+const openExam=id=>{ex=id;ev=0;fl='done';draw();scrollTo(0,0)};
+const when=t=>t?new Date(t).toLocaleString('vi-VN'):'';
+const spent=ms=>`${Math.floor(ms/60000)} phút ${Math.round(ms/1000)%60} giây`;
+function resultView(e){
+  const c=D.classes.find(c=>c.id===e.classId), st=c?sorted(c):[], at=s=>D.attempts.find(a=>a.exam===e.id&&a.student===s.id);
+  const done=st.filter(s=>at(s)?.done), sc=done.map(s=>at(s).score);
+  const item=(i,t)=>`<button class="side ${ev===i?'on':''}" onclick="ev=${i};draw()">${t}</button>`;
+  const left=`<div class="box"><h2>${esc(e.title)}</h2><p>${day(e.at)}<br>${e.qs.length} câu, ${done.length} lượt nộp</p><button class="alt" onclick="share('${c?.code}')">Chia sẻ</button><hr>
+  ${item(0,'Danh sách đã thi')}${item(1,'Cài đặt')}${item(2,'Thống kê')}${item(3,'Bảng xếp hạng')}<button class="side warn" onclick="del('exams','${e.id}')">Xóa đề</button><hr>
+  <b>Giao cho</b><p>${esc(c?.name)}</p><select onchange="act('${e.id}',this.value)"><option value="">+ Giao thêm cho lớp</option>${D.classes.filter(x=>x.id!==e.classId).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>`;
+  let body;
+  if(ev===1) body=box('Cài đặt',`<input id="rt" value="${esc(e.title)}">${e.type==='exam'?`<label>Số phút<input id="rm" type="number" value="${e.minutes}"></label>`:''}<label class="opt"><input type="checkbox" id="rc" style="width:auto" ${e.closed?'checked':''}> Đóng đề (không cho vào làm mới)</label><button onclick="run(async()=>{await api('examUpdate',{ids:['${e.id}'],title:v('rt'),minutes:${e.type==='exam'?"+v('rm')":0},closed:document.getElementById('rc').checked});await load()})">Lưu</button>`);
+  else if(ev===2){
+    const band=(a,b)=>sc.filter(x=>x>=a&&x<b).length;
+    body=box('Thống kê điểm',`<p>Điểm trung bình ${avg(sc)||'–'}, cao nhất ${sc.length?Math.max(...sc):'–'}, thấp nhất ${sc.length?Math.min(...sc):'–'}</p>`+tableHtml(['Dưới 5','5 đến dưới 6,5','6,5 đến dưới 8','Từ 8'],[[band(0,5),band(5,6.5),band(6.5,8),band(8,11)]]))
+    +box('Tỉ lệ đúng từng câu',tableHtml(['Câu','Nội dung','Tỉ lệ đúng'],e.qs.map((q,i)=>{const ok=done.filter(s=>{const a=at(s).answers?.[q.id];return q.type==='tf'?q.answer.every((x,k)=>a?.[k]===x):a===q.answer}).length;return[i+1,q.text.slice(0,80),done.length?Math.round(ok/done.length*100)+'%':'–']})));
+  } else if(ev===3) body=box('Bảng xếp hạng',tableHtml(['Hạng','Họ tên','Điểm','Thời gian làm'],done.map(s=>[s,at(s)]).sort((a,b)=>b[1].score-a[1].score||(a[1].done-a[1].start)-(b[1].done-b[1].start)).map(([s,a],i)=>[i+1,s.name,a.score,spent(a.done-a.start)])));
+  else {
+    const list=st.filter(s=>fl==='all'||!!at(s)?.done===(fl==='done'));
+    body=`<div class="box"><h2>Danh sách đã thi (${done.length}/${st.length})</h2><div class="bar"><input placeholder="Tìm theo tên, SĐT, email, SBD" oninput="findCard(this.value)"><select class="auto" onchange="fl=this.value;draw()">${[['done','Đã nộp'],['not','Chưa nộp'],['all','Tất cả']].map(([k,t])=>`<option value="${k}" ${fl===k?'selected':''}>${t}</option>`).join('')}</select></div></div>
+    <div class="grid wide">${list.map(s=>{const a=at(s);return `<div class="tile" data-k="${esc([s.name,s.sbd,s.phone,s.email].join(' ').toLowerCase())}"><div class="who"><span class="av">${esc(initials(s.name))}</span><div><b>${esc(s.name)}</b><br>${a?.done?`Điểm: <b>${a.score}</b>, lần thi: ${a.n||1}`:a?'Đang làm':'Chưa làm'}</div></div>
+    <p><small>SBD: ${esc(s.sbd)}${a?.done?`<br>Thời gian làm: ${spent(a.done-a.start)}<br>Nộp lúc: ${when(a.done)}<br>Rời trang: ${a.away||0} lần${a.late?', nộp muộn':''}<br>Nhận xét: ${esc(a.note||'Chưa có')}`:''}</small></p>
+    ${a?`<button class="alt" onclick="note('${a.id}')">Nhận xét</button> <button class="alt" onclick="redo('${a.id}')">Cho làm lại</button>`:''}</div>`}).join('')||'<p>Không có học sinh nào.</p>'}</div>`;
+  }
+  return `<div class="bar"><button class="alt" onclick="ex='';draw()">Quay lại</button></div><div class="split wideleft">${left}<div>${body}</div></div>`;
+}
+const note=id=>{const t=prompt('Nhận xét',D.attempts.find(a=>a.id===id).note||'');if(t!==null)run(async()=>{await api('note',{id,text:t});await load()})};
+const redo=id=>{if(confirm('Xóa bài đã làm để học sinh làm lại?'))run(async()=>{await api('redo',{id});await load()})};
 function examView(type){
+  const open=D.exams.find(e=>e.id===ex&&e.type===type); if(open)return resultView(open);
   const all=D.exams.filter(e=>e.type===type), folders=(D.folders||[]).filter(f=>f.type===type), cur=folders.find(f=>f.id===fd);
   const list=all.filter(e=>(e.folder||'')===(cur?fd:'')).reverse(), took=e=>D.attempts.filter(a=>a.exam===e.id);
   const bar=`<div class="bar"><input placeholder="Tìm theo tên" oninput="find(this.value)"><button class="alt" onclick="newFolder('${type}')">Tạo thư mục</button><button onclick="mk=!mk;draw()">${mk?'Đóng':type==='exam'?'+ Tạo đề thi':'+ Tạo bài tập'}</button></div>`;
   const recent=all.slice(-4).reverse().map(e=>`<div class="tile"><b>${esc(e.title)}</b><br><small>${day(e.at)} ${took(e).length} lượt làm</small></div>`).join('');
   const folderRows=cur?'':folders.map(f=>`<tr data-n="${esc(f.name.toLowerCase())}"><td><td colspan="5">📁 <a href="#" onclick="fd='${f.id}';draw();return false"><b>${esc(f.name)}</b></a><td><button class="alt" onclick="del('folders','${f.id}')">Xóa</button></tr>`).join('');
-  const rows=list.map(e=>{const a=took(e);return `<tr data-n="${esc(e.title.toLowerCase())}"><td><input type="checkbox" class="sel" value="${e.id}"><td><b>${esc(e.title)}</b><br><small>${e.qs.length} câu${e.minutes?', '+e.minutes+' phút':''}</small>
+  const rows=list.map(e=>{const a=took(e);return `<tr data-n="${esc(e.title.toLowerCase())}"><td><input type="checkbox" class="sel" value="${e.id}"><td><a href="#" onclick="openExam('${e.id}');return false"><b>${esc(e.title)}</b></a><br><small>${e.qs.length} câu${e.minutes?', '+e.minutes+' phút':''}</small>
     <td><details><summary>${a.filter(x=>x.done).length} bài</summary>${results(a)}</details><td><button class="alt" onclick="upd(['${e.id}'],{closed:${!e.closed}})">${e.closed?'Đã đóng':'Đang mở'}</button><td>${esc(D.classes.find(c=>c.id===e.classId)?.name)}<td>${day(e.at)}
     <td><select onchange="act('${e.id}',this.value)"><option value="">Thao tác</option><option value="ren">Đổi tên</option><option value="del">Xóa</option>${D.classes.filter(c=>c.id!==e.classId).map(c=>`<option value="${c.id}">Giao thêm lớp ${esc(c.name)}</option>`).join('')}</select></tr>`}).join('');
   if(!all.length&&!folders.length&&!mk){const w=type==='exam'?'đề thi':'bài tập';
@@ -388,7 +420,7 @@ function tView(){
 function sView(){
   if(tab<2){const l=D.exams.filter(e=>e.type===(tab?'homework':'exam'));
     const done=l.filter(e=>e.done);
-    return (D.news.length?box('Bảng tin lớp',D.news.slice(0,3).map(n=>`<p>${link(n.text)}</p>`).join('')):'')+box('Kết quả của bạn',`<p>Đã làm <b>${done.length}/${l.length}</b> bài${done.length?`, điểm trung bình <b>${avg(done.map(e=>e.score))}</b>`:''}</p>`)+box('Của bạn',l.map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br>${e.n} câu${e.minutes?', '+e.minutes+' phút':''}${e.done?', điểm '+e.score:''}</div>${e.closed?'<span>Đã đóng</span>':e.done&&!tab?'':`<button onclick="begin('${e.id}')">${e.done?'Làm lại':'Làm bài'}</button>`}</div>`).join('')||'<p>Giáo viên chưa giao bài.</p>');}
+    return (D.news.length?box('Bảng tin lớp',D.news.slice(0,3).map(n=>`<p>${link(n.text)}</p>`).join('')):'')+box('Kết quả của bạn',`<p>Đã làm <b>${done.length}/${l.length}</b> bài${done.length?`, điểm trung bình <b>${avg(done.map(e=>e.score))}</b>`:''}</p>`)+box('Của bạn',l.map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br>${e.n} câu${e.minutes?', '+e.minutes+' phút':''}${e.done?', điểm '+e.score:''}${e.note?'<br>Nhận xét: '+esc(e.note):''}</div>${e.closed?'<span>Đã đóng</span>':e.done&&!tab?'':`<button onclick="begin('${e.id}')">${e.done?'Làm lại':'Làm bài'}</button>`}</div>`).join('')||'<p>Giáo viên chưa giao bài.</p>');}
   if(tab<4)return (tab===2?D.courses:D.contents).map(x=>box(esc(x.title),link(x.body))).join('')||'<p>Chưa có nội dung.</p>';
   return box('Vào phòng thi đấu','<input id="room" inputmode="numeric" placeholder="Mã phòng"><button onclick="run(async()=>live(await api(\'liveJoin\',{pin:v(\'room\')})))">Vào phòng</button>');
 }

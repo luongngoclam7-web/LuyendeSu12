@@ -161,11 +161,21 @@ const teacher = {
     if (post) (c.news ||= []).unshift({ text: String(post).slice(0, 2000), at: Date.now() });
     save();
   },
-  examUpdate({ ids, title, folder, closed }) {
+  note({ id, text }) {
+    const a = db.attempts.find(a => a.id === id); need(a, 'Không tìm thấy bài làm');
+    a.note = String(text || '').slice(0, 500); save();
+  },
+  redo({ id }) {
+    const a = db.attempts.find(a => a.id === id); need(a, 'Không tìm thấy bài làm');
+    // giữ lại số lần đã thi
+    a.redo = true; save();
+  },
+  examUpdate({ ids, title, folder, closed, minutes }) {
     db.exams.filter(e => ids?.includes(e.id)).forEach(e => {
       if (title) e.title = String(title).slice(0, 150);
       if (folder !== undefined) e.folder = folder;
       if (closed !== undefined) e.closed = !!closed;
+      if (+minutes > 0) e.minutes = +minutes;
     });
     save();
   },
@@ -206,7 +216,7 @@ const student = {
       news: db.classes.find(c => c.id === me.classId)?.news || [],
       exams: db.exams.filter(mine).map(e => {
         const a = db.attempts.find(a => a.exam === e.id && a.student === me.id);
-        return { id: e.id, title: e.title, type: e.type, closed: e.closed, minutes: e.minutes, n: e.qs.length, done: !!a?.done, score: a?.score };
+        return { id: e.id, title: e.title, type: e.type, closed: e.closed, minutes: e.minutes, n: e.qs.length, done: !!a?.done && !a.redo, score: a?.redo ? undefined : a?.score, note: a?.note };
       }),
       courses: db.courses.filter(mine), contents: db.contents.filter(mine)
     };
@@ -215,11 +225,12 @@ const student = {
     const e = db.exams.find(e => e.id === id && e.classId === me.classId); need(e, 'Không tìm thấy đề');
     let a = db.attempts.find(a => a.exam === id && a.student === me.id);
     need(!e.closed || (a && !a.done), 'Đề đã đóng');
-    if (a?.done) {
-      need(e.type === 'homework', 'Bạn đã nộp đề thi này');
-      db.attempts = db.attempts.filter(x => x !== a); a = null;
+    let n = a?.n || 1;
+    if (a && (a.done || a.redo)) {
+      need(a.redo || e.type === 'homework', 'Bạn đã nộp đề thi này');
+      db.attempts = db.attempts.filter(x => x !== a); a = null; n++;
     }
-    if (!a) { a = { id: uid(), exam: id, student: me.id, order: [false, true].flatMap(t => shuffle(e.qs.filter(q => (q.type === 'tf') === t).map(q => q.id))), start: Date.now() }; db.attempts.push(a); save(); }
+    if (!a) { a = { id: uid(), n, exam: id, student: me.id, order: [false, true].flatMap(t => shuffle(e.qs.filter(q => (q.type === 'tf') === t).map(q => q.id))), start: Date.now() }; db.attempts.push(a); save(); }
     return {
       id, title: e.title,
       left: e.type === 'exam' ? Math.max(0, Math.round(e.minutes * 60 - (Date.now() - a.start) / 1000)) : null,
