@@ -179,13 +179,13 @@ const teacher = {
     });
     save();
   },
-  examCopy({ id, classId }) {
-    const e = db.exams.find(e => e.id === id); need(e && db.classes.some(c => c.id === classId), 'Không tìm thấy đề hoặc lớp');
-    db.exams.push({ ...e, id: uid(), classId, at: Date.now(), closed: false }); save();
-  },
-  delBank({ name }) {
-    db.questions = db.questions.filter(q => q.topic !== name);
-    db.banks = db.banks.filter(b => b.name !== name); save();
+  examClasses({ id, add, remove }) {
+    const e = db.exams.find(e => e.id === id); need(e, 'Không tìm thấy đề');
+    let l = [e.classId, ...(e.more || [])];
+    if (add) { need(db.classes.some(c => c.id === add), 'Không tìm thấy lớp'); if (!l.includes(add)) l.push(add); }
+    if (remove) l = l.filter(x => x !== remove);
+    need(l.length, 'Đề phải được giao cho ít nhất một lớp');
+    [e.classId, ...e.more] = l; save();
   },
   del({ col, id }) {
     need(COLS.includes(col), 'Mục không hợp lệ');
@@ -210,7 +210,7 @@ const teacher = {
 const hits = (q, ans) => q.answer.filter((x, i) => ans?.[i] === x).length;
 const student = {
   home(_, me) {
-    const mine = x => !x.classId || x.classId === me.classId;
+    const mine = x => !x.classId || x.classId === me.classId || x.more?.includes(me.classId);
     return {
       name: me.name,
       news: db.classes.find(c => c.id === me.classId)?.news || [],
@@ -222,7 +222,7 @@ const student = {
     };
   },
   start({ id }, me) {
-    const e = db.exams.find(e => e.id === id && e.classId === me.classId); need(e, 'Không tìm thấy đề');
+    const e = db.exams.find(e => e.id === id && (e.classId === me.classId || e.more?.includes(me.classId))); need(e, 'Không tìm thấy đề');
     let a = db.attempts.find(a => a.exam === id && a.student === me.id);
     need(!e.closed || (a && !a.done), 'Đề đã đóng');
     let n = a?.n || 1;
