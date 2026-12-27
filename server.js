@@ -5,7 +5,7 @@ const PASS = process.env.ADMIN_PASS || crypto.randomBytes(5).toString('hex');
 const FILE = path.join(__dirname, 'data.json');
 const uid = () => crypto.randomBytes(8).toString('hex');
 const pin6 = () => String(crypto.randomInt(100000, 1000000));
-const COLS = ['classes', 'students', 'questions', 'exams', 'attempts', 'courses', 'contents', 'folders', 'banks'];
+const COLS = ['classes', 'students', 'questions', 'exams', 'attempts', 'courses', 'contents', 'folders', 'banks', 'docs'];
 
 // Có 2 biến UPSTASH_... thì lưu dữ liệu trên Upstash, không thì lưu vào data.json
 const URL_ = process.env.UPSTASH_REDIS_REST_URL, KEY = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -18,7 +18,7 @@ let db = { sessions: {} };
 async function load() {
   // Đọc lỗi thì dừng hẳn, để không ghi đè dữ liệu cũ bằng dữ liệu trống
   const raw = URL_ ? await redis(['GET', 'sudb']) : fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8') : null;
-  if (raw) { db = JSON.parse(raw); db.folders ||= []; db.banks ||= []; return; }
+  if (raw) { db = JSON.parse(raw); db.folders ||= []; db.banks ||= []; db.docs ||= []; return; }
   COLS.forEach(c => db[c] = []);
   [['Ai lãnh đạo trận Bạch Đằng năm 938?', 'Ngô Quyền', 'Lê Hoàn', 'Trần Hưng Đạo', 'Lý Thường Kiệt'],
    ['Lý Công Uẩn dời đô ra Thăng Long năm nào?', '1010', '968', '1054', '1225'],
@@ -137,8 +137,9 @@ const teacher = {
   },
   data: () => ({ ...db, sessions: undefined, students: db.students.map(({ secret, ...s }) => s) }),
   add({ col, item }) {
-    need(['classes', 'questions', 'exams', 'courses', 'contents', 'folders', 'banks'].includes(col), 'Mục không hợp lệ');
+    need(['classes', 'questions', 'exams', 'courses', 'contents', 'folders', 'banks', 'docs'].includes(col), 'Mục không hợp lệ');
     const x = { ...item, id: uid() };
+    if (col === 'docs') need(x.title && x.body && x.body.length <= 150000, 'Tài liệu trống hoặc quá dài (tối đa 150.000 ký tự)');
     if (col === 'banks') { x.name = nm(x.name); need(x.name && !db.banks.some(b => b.name === x.name), 'Tên ngân hàng trống hoặc đã có'); }
     if (col === 'classes') x.code = pin6();
     if (col === 'questions') need(x.text && x.options?.length >= 2 && x.options[x.answer] !== undefined, 'Câu hỏi thiếu nội dung hoặc đáp án');
@@ -169,6 +170,10 @@ const teacher = {
     const a = db.attempts.find(a => a.id === id); need(a, 'Không tìm thấy bài làm');
     // giữ lại số lần đã thi
     a.redo = true; save();
+  },
+  examSave({ id, title, minutes, closed, classId, more, cfg, pts }) {
+    const e = db.exams.find(e => e.id === id); need(e && title && db.classes.some(c => c.id === classId), 'Thiếu tên đề hoặc lớp');
+    Object.assign(e, { title, minutes: +minutes || 0, closed: !!closed, classId, more, cfg, pts }); save();
   },
   examUpdate({ ids, title, folder, closed, minutes }) {
     db.exams.filter(e => ids?.includes(e.id)).forEach(e => {
@@ -208,53 +213,91 @@ const teacher = {
 };
 
 const hits = (q, ans) => q.answer.filter((x, i) => ans?.[i] === x).length;
+const inClass = (e, cid) => e.classId === cid || !!e.more?.includes(cid);
+const conf = e => ({ tries: e.type === 'exam' ? 1 : 0, shufQ: true, shufA: false, showScore: 'done', showKey: 'done', ...e.cfg });
+const canSee = (e, me) => { const c = conf(e); return c.who === 'all' || (c.who === 'student' ? !!c.students?.includes(me.id) : inClass(e, me.classId)); };
+const allDone = e => (conf(e).close && Date.now() > conf(e).close) || db.students.filter(s => canSee(e, s)).every(s => db.attempts.some(a => a.exam === e.id && a.student === s.id && a.done));
+function result(e, a) {
+  const c = conf(e), when = m => m === 'done' || (m === 'all' && allDone(e));
+  const showKey = when(c.showKey) || (c.showKey === 'score' && a.score >= +c.minScore);
+  const review = showKey ? a.order.map(id => e.qs.find(q => q.id === id)).filter(Boolean).map(q => {
+    const tf = q.type === 'tf', mine = a.answers?.[q.id] ?? null;
+    const ok = tf ? hits(q, mine) === 4 : mine === q.answer;
+    return { type: q.type, text: q.text, options: (a.opts?.[q.id] || q.options.map((_, i) => i)).map(i => [i, q.options[i]]), mine, ok, key: !ok && c.hideWrong ? null : q.answer };
+  }) : null;
+  return { score: when(c.showScore) ? a.score : null, review, note: a.note };
+}
 const student = {
   home(_, me) {
-    const mine = x => !x.classId || x.classId === me.classId || x.more?.includes(me.classId);
+    const mine = x => !x.classId || x.classId === me.classId;
     return {
       name: me.name,
       news: db.classes.find(c => c.id === me.classId)?.news || [],
-      exams: db.exams.filter(mine).map(e => {
-        const a = db.attempts.find(a => a.exam === e.id && a.student === me.id);
-        return { id: e.id, title: e.title, type: e.type, closed: e.closed, minutes: e.minutes, n: e.qs.length, done: !!a?.done && !a.redo, score: a?.redo ? undefined : a?.score, note: a?.note };
+      exams: db.exams.filter(e => canSee(e, me)).map(e => {
+        const c = conf(e), a = db.attempts.find(a => a.exam === e.id && a.student === me.id), done = !!a?.done && !a.redo;
+        const r = done ? result(e, a) : {};
+        return { id: e.id, title: e.title, type: e.type, closed: e.closed, minutes: e.minutes, n: e.qs.length, done, score: r.score, review: !!r.review, note: a?.note,
+          again: done && (!c.tries || (a.n || 1) < c.tries), pw: !!c.password, open: c.open, close: c.close };
       }),
-      courses: db.courses.filter(mine), contents: db.contents.filter(mine)
+      courses: db.courses.filter(mine), contents: db.contents.filter(mine), docs: db.docs.filter(mine).map(({ id, title }) => ({ id, title }))
     };
   },
-  start({ id }, me) {
-    const e = db.exams.find(e => e.id === id && (e.classId === me.classId || e.more?.includes(me.classId))); need(e, 'Không tìm thấy đề');
+  doc({ id }, me) {
+    const d = db.docs.find(d => d.id === id && (!d.classId || d.classId === me.classId)); need(d, 'Không tìm thấy tài liệu');
+    return d;
+  },
+  start({ id, pw }, me) {
+    const e = db.exams.find(e => e.id === id && canSee(e, me)); need(e, 'Không tìm thấy đề');
+    const c = conf(e), now = Date.now();
     let a = db.attempts.find(a => a.exam === id && a.student === me.id);
     need(!e.closed || (a && !a.done), 'Đề đã đóng');
+    need(!c.open || now >= c.open, 'Chưa đến giờ làm bài');
+    need(!c.close || now <= c.close, 'Đã hết thời gian giao đề');
     let n = a?.n || 1;
     if (a && (a.done || a.redo)) {
-      need(a.redo || e.type === 'homework', 'Bạn đã nộp đề thi này');
+      need(a.redo || !c.tries || n < c.tries, 'Bạn đã hết lượt làm đề này');
+      need(!c.password || pw === c.password, 'Sai mật khẩu đề thi');
       db.attempts = db.attempts.filter(x => x !== a); a = null; n++;
     }
-    if (!a) { a = { id: uid(), n, exam: id, student: me.id, order: [false, true].flatMap(t => shuffle(e.qs.filter(q => (q.type === 'tf') === t).map(q => q.id))), start: Date.now() }; db.attempts.push(a); save(); }
+    if (!a) {
+      need(!c.password || pw === c.password, 'Sai mật khẩu đề thi');
+      const order = [false, true].flatMap(tf => {
+        let l = e.qs.filter(q => (q.type === 'tf') === tf);
+        const take = +(tf ? c.takeTF : c.takeMC) || 0;
+        if (take && take < l.length) l = shuffle([...l]).slice(0, take).sort((x, y) => e.qs.indexOf(x) - e.qs.indexOf(y));
+        return (c.shufQ ? shuffle([...l]) : l).map(q => q.id);
+      });
+      const opts = {};
+      if (c.shufA) e.qs.forEach(q => opts[q.id] = shuffle(q.options.map((_, i) => i)));
+      a = { id: uid(), n, exam: id, student: me.id, order, opts, start: now }; db.attempts.push(a); save();
+    }
+    const ends = [e.minutes > 0 ? a.start + e.minutes * 60000 : 0, c.close || 0].filter(Boolean);
     return {
-      id, title: e.title,
-      left: e.type === 'exam' ? Math.max(0, Math.round(e.minutes * 60 - (Date.now() - a.start) / 1000)) : null,
-      qs: a.order.map(i => e.qs.find(q => q.id === i)).map(({ id, type, text, options }) => ({ id, type, text, options }))
+      id, aid: a.id, title: e.title, watch: !!c.watch,
+      left: ends.length ? Math.max(0, Math.round((Math.min(...ends) - now) / 1000)) : null,
+      qs: a.order.map(i => e.qs.find(q => q.id === i)).filter(Boolean).map(q => ({ id: q.id, type: q.type, text: q.text, options: (a.opts?.[q.id] || q.options.map((_, i) => i)).map(i => [i, q.options[i]]) }))
     };
   },
   submit({ id, answers = {}, away }, me) {
     const e = db.exams.find(e => e.id === id), a = db.attempts.find(a => a.exam === id && a.student === me.id);
     need(e && a, 'Chưa bắt đầu làm bài');
     if (!a.done) {
-      // Phần I: 0,25 điểm/câu. Phần II: đúng 1-4 ý được 0,1; 0,25; 0,5; 1 điểm. Quy về thang 10
+      // Điểm tính trên các câu có trong đề của học sinh, quy về thang 10
       let got = 0, max = 0;
       const p = e.pts || {}, mc = +p.mc > 0 ? +p.mc : 0.25, tfp = +p.tf > 0 ? +p.tf : 1, pct = p.pct || [10, 25, 50, 100];
-      e.qs.forEach(q => {
+      a.order.map(i => e.qs.find(q => q.id === i)).filter(Boolean).forEach(q => {
         if (q.type === 'tf') { max += tfp; got += tfp * ([0, ...pct][hits(q, answers[q.id])] || 0) / 100; }
         else { max += mc; if (answers[q.id] === q.answer) got += mc; }
       });
       Object.assign(a, { done: Date.now(), answers, away: +away || 0, score: Math.round(got / max * 1000) / 100,
-        late: e.type === 'exam' && Date.now() - a.start > (e.minutes * 60 + 60) * 1000 });
+        late: e.minutes > 0 && Date.now() - a.start > (e.minutes * 60 + 60) * 1000 });
       save();
     }
-    return { score: a.score, review: e.type === 'homework' ? e.qs.map(q => q.type === 'tf'
-      ? { text: q.text, right: q.options.map((o, i) => 'abcd'[i] + ') ' + (q.answer[i] ? 'Đúng' : 'Sai')).join(', ') + ` (bạn đúng ${hits(q, a.answers[q.id])}/4 ý)`, ok: hits(q, a.answers[q.id]) === 4 }
-      : { text: q.text, right: q.options[q.answer], ok: a.answers[q.id] === q.answer }) : null };
+    return result(e, a);
+  },
+  review({ id }, me) {
+    const e = db.exams.find(e => e.id === id), a = db.attempts.find(a => a.exam === id && a.student === me.id && a.done);
+    need(e && a, 'Chưa có bài làm'); return result(e, a);
   },
   liveJoin({ pin }, me) {
     const r = rooms[pin]; need(r, 'Mã phòng không đúng');

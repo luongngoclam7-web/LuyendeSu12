@@ -43,6 +43,8 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px;bord
 tr[hidden]{display:none}.nowrap{white-space:nowrap}td input[type=checkbox],th input[type=checkbox]{width:auto;margin:0}
 .split.wideleft{grid-template-columns:260px 1fr}hr{border:0;border-top:1px solid var(--line)}
 @media(max-width:700px){.split.wideleft{grid-template-columns:1fr}}
+.chk{display:inline-flex;gap:6px;align-items:center;margin:0 16px 8px 0}.chk input{width:auto;margin:0}
+.opt.good{border-color:#1b7a4a;background:#e8f6ee;color:#18302c}.opt.bad{border-color:var(--son);background:#fbeae8;color:#18302c}
 .login{max-width:380px;margin:6vh auto;padding:16px}
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
@@ -71,8 +73,8 @@ function login(){
   <div class="box"><h2>Giáo viên</h2><input id="pass" type="password" placeholder="Mật khẩu"><button onclick="enter('login',{pass:v('pass')})">Đăng nhập</button></div></div>`;
 }
 const enter=(a,d)=>run(async()=>{const j=await api(a,d);token=sessionStorage.t=j.token;role=sessionStorage.r=j.role;tab=j.role==='teacher'?-1:0;await load()});
-const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm'];
-const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live'];
+const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm','Tài liệu tham khảo'];
+const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live','Tài liệu tham khảo'];
 async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
 function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;ex='';src='';bank='';bm=false;cat='';gf='';run(load)}
 function draw(){
@@ -229,14 +231,14 @@ function resultView(e){
   ${item(0,'Danh sách đã thi')}${item(1,'Cài đặt')}${item(2,'Thống kê')}${item(3,'Bảng xếp hạng')}<button class="side warn" onclick="del('exams','${e.id}')">Xóa đề</button><hr>
   <b>Giao cho</b>${cs.map(c=>`<div class="row"><span>${esc(c.name)}</span><span><button class="alt" onclick="share('${c.code}')">Chia sẻ</button> ${cs.length>1?`<button class="alt" onclick="dropClass('${e.id}','${c.id}')">Bỏ</button>`:''}</span></div>`).join('')}<select onchange="act('${e.id}',this.value)"><option value="">+ Giao thêm cho lớp</option>${D.classes.filter(x=>!has(e,x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>`;
   let body;
-  if(ev===1) body=box('Cài đặt',`<input id="rt" value="${esc(e.title)}">${e.type==='exam'?`<label>Số phút<input id="rm" type="number" value="${e.minutes}"></label>`:''}<label class="opt"><input type="checkbox" id="rc" style="width:auto" ${e.closed?'checked':''}> Đóng đề (không cho vào làm mới)</label><button onclick="run(async()=>{await api('examUpdate',{ids:['${e.id}'],title:v('rt'),minutes:${e.type==='exam'?"+v('rm')":0},closed:document.getElementById('rc').checked});await load()})">Lưu</button>`);
+  if(ev===1) body=cfgForm(e);
   else if(ev===2){
     const band=(a,b)=>sc.filter(x=>x>=a&&x<b).length;
     body=box('Thống kê điểm',`<p>Điểm trung bình ${avg(sc)||'–'}, cao nhất ${sc.length?Math.max(...sc):'–'}, thấp nhất ${sc.length?Math.min(...sc):'–'}</p>`+tableHtml(['Dưới 5','5 đến dưới 6,5','6,5 đến dưới 8','Từ 8'],[[band(0,5),band(5,6.5),band(6.5,8),band(8,11)]]))
-    +box('Tỉ lệ đúng từng câu',tableHtml(['Câu','Nội dung','Tỉ lệ đúng'],e.qs.map((q,i)=>{const ok=done.filter(s=>{const a=at(s).answers?.[q.id];return q.type==='tf'?q.answer.every((x,k)=>a?.[k]===x):a===q.answer}).length;return[i+1,q.text.slice(0,80),done.length?Math.round(ok/done.length*100)+'%':'–']})));
+    +box('Tỉ lệ đúng từng câu',tableHtml(['Câu','Nội dung','Tỉ lệ đúng'],e.qs.map((q,i)=>{const seen=done.filter(s=>at(s).order?.includes(q.id));const ok=seen.filter(s=>{const a=at(s).answers?.[q.id];return q.type==='tf'?q.answer.every((x,k)=>a?.[k]===x):a===q.answer}).length;return[i+1,q.text.slice(0,80),seen.length?Math.round(ok/seen.length*100)+'%':'–']})));
   } else if(ev===3) body=box('Bảng xếp hạng',tableHtml(['Hạng','Họ tên','Điểm','Thời gian làm'],done.map(s=>[s,at(s)]).sort((a,b)=>b[1].score-a[1].score||(a[1].done-a[1].start)-(b[1].done-b[1].start)).map(([s,a],i)=>[i+1,s.name,a.score,spent(a.done-a.start)])));
   else {
-    const list=st.filter(s=>fl==='all'||!!at(s)?.done===(fl==='done'));
+    const list=st.filter(s=>e.cfg?.who!=='student'||e.cfg.students.includes(s.id)).filter(s=>fl==='all'||!!at(s)?.done===(fl==='done'));
     body=`<div class="box"><h2>Danh sách đã thi (${done.length}/${st.length})</h2><div class="bar"><input placeholder="Tìm theo tên, SĐT, email, SBD" oninput="findCard(this.value)"><select class="auto" onchange="fl=this.value;draw()">${[['done','Đã nộp'],['not','Chưa nộp'],['all','Tất cả']].map(([k,t])=>`<option value="${k}" ${fl===k?'selected':''}>${t}</option>`).join('')}</select></div></div>
     <div class="grid wide">${list.map(s=>{const a=at(s);return `<div class="tile" data-k="${esc([s.name,s.sbd,s.phone,s.email].join(' ').toLowerCase())}"><div class="who"><span class="av">${esc(initials(s.name))}</span><div><b>${esc(s.name)}</b><br><small>${esc(D.classes.find(c=>c.id===s.classId)?.name)}</small><br>${a?.done?`Điểm: <b>${a.score}</b>, lần thi: ${a.n||1}`:a?'Đang làm':'Chưa làm'}</div></div>
     <p><small>SBD: ${esc(s.sbd)}${a?.done?`<br>Thời gian làm: ${spent(a.done-a.start)}<br>Nộp lúc: ${when(a.done)}<br>Rời trang: ${a.away||0} lần${a.late?', nộp muộn':''}<br>Nhận xét: ${esc(a.note||'Chưa có')}`:''}</small></p>
@@ -252,10 +254,10 @@ function examView(type){
   const all=D.exams.filter(e=>e.type===type), folders=(D.folders||[]).filter(f=>f.type===type), cur=folders.find(f=>f.id===fd);
   const list=all.filter(e=>(e.folder||'')===(cur?fd:'')).reverse(), took=e=>D.attempts.filter(a=>a.exam===e.id);
   const bar=`<div class="bar"><input placeholder="Tìm theo tên" oninput="find(this.value)"><button class="alt" onclick="newFolder('${type}')">Tạo thư mục</button><button onclick="mk=!mk;draw()">${mk?'Đóng':type==='exam'?'+ Tạo đề thi':'+ Tạo bài tập'}</button></div>`;
-  const recent=all.slice(-4).reverse().map(e=>`<div class="tile"><b>${esc(e.title)}</b><br><small>${day(e.at)} ${took(e).length} lượt làm</small></div>`).join('');
+  const recent=all.slice(-4).reverse().map(e=>`<div class="tile klass" onclick="openExam('${e.id}')"><b>${esc(e.title)}</b><br><small>${day(e.at)} ${took(e).length} lượt làm</small></div>`).join('');
   const folderRows=cur?'':folders.map(f=>`<tr data-n="${esc(f.name.toLowerCase())}"><td><td colspan="5">📁 <a href="#" onclick="fd='${f.id}';draw();return false"><b>${esc(f.name)}</b></a><td><button class="alt" onclick="del('folders','${f.id}')">Xóa</button></tr>`).join('');
-  const rows=list.map(e=>{const a=took(e);return `<tr data-n="${esc(e.title.toLowerCase())}"><td><input type="checkbox" class="sel" value="${e.id}"><td><a href="#" onclick="openExam('${e.id}');return false"><b>${esc(e.title)}</b></a><br><small>${e.qs.length} câu${e.minutes?', '+e.minutes+' phút':''}</small>
-    <td><details><summary>${a.filter(x=>x.done).length} bài</summary>${results(a)}</details><td><button class="alt" onclick="upd(['${e.id}'],{closed:${!e.closed}})">${e.closed?'Đã đóng':'Đang mở'}</button><td>${esc(classNames(e))}<td>${day(e.at)}
+  const rows=list.map(e=>{const a=took(e);return `<tr data-n="${esc(e.title.toLowerCase())}" class="klass" onclick="if(!event.target.closest('input,select,button,a'))openExam('${e.id}')"><td><input type="checkbox" class="sel" value="${e.id}"><td><a href="#" onclick="openExam('${e.id}');return false"><b>${esc(e.title)}</b></a><br><small>${e.qs.length} câu${e.minutes?', '+e.minutes+' phút':''}</small>
+    <td><button class="alt" onclick="openExam('${e.id}')">${a.filter(x=>x.done).length} bài</button><td><button class="alt" onclick="upd(['${e.id}'],{closed:${!e.closed}})">${e.closed?'Đã đóng':'Đang mở'}</button><td>${esc(classNames(e))}<td>${day(e.at)}
     <td><select onchange="act('${e.id}',this.value)"><option value="">Thao tác</option><option value="ren">Đổi tên</option><option value="del">Xóa</option>${D.classes.filter(c=>!has(e,c.id)).map(c=>`<option value="${c.id}">Giao thêm lớp ${esc(c.name)}</option>`).join('')}</select></tr>`}).join('');
   if(!all.length&&!folders.length&&!mk){const w=type==='exam'?'đề thi':'bài tập';
     return `<div class="box empty"><div class="ico">📝</div><h2>Chưa có ${w} nào</h2><p>Tạo ${w} rồi giao cho lớp để học sinh làm bài.</p><button onclick="mk=true;draw()">+ Tạo ${w}</button> <button class="alt" onclick="newFolder('${type}')">Tạo thư mục</button></div>`;}
@@ -275,7 +277,7 @@ function act(id,x){
   else if(x)run(async()=>{await api('examClasses',{id,add:x});await load()});
   if(x)setTimeout(draw);
 }
-const ICON=['👥','📁','📝','🎓','🏛️','📚','🏆','📊'];
+const ICON=['👥','📁','📝','🎓','🏛️','📚','🏆','📊','📖'];
 const home=()=>`<div class="grid">${T.map((n,i)=>`<button class="tile card" onclick="go(${i})"><span>${ICON[i]}</span>${n}</button>`).join('')}</div>`;
 let open_='', adding=false, tools=false, yf='', asc=true;
 const nowYear=()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+' - '+(y+1)};
@@ -349,7 +351,7 @@ const openBank=i=>{bank=i<0?'':banks()[i].name;draw()};
 const dropBank=()=>{if(confirm(`Xóa ngân hàng "${bank}" và mọi câu hỏi trong đó?`))run(async()=>{await api('delBank',{name:bank});bank='';await load()})};
 function bankView(){
   if(bank){const qs=D.questions.filter(q=>q.topic===bank);
-    return `<div class="bar"><button class="alt" onclick="openBank(-1)">Quay lại</button><button class="alt" onclick="dropBank()">Xóa ngân hàng</button></div>`
+    return `<div class="bar"><button class="alt" onclick="openBank(-1)">Quay lại</button><button class="alt" onclick="dropBank()">Xóa ngân hàng</button><button class="alt" onclick="shareBank(true)">Gửi HS tham khảo (ẩn đáp án)</button><button class="alt" onclick="shareBank(false)">Gửi kèm đáp án</button></div>`
     +box('Thêm câu hỏi vào '+esc(bank),`<input id="tp" type="hidden" value="${esc(bank)}"><textarea id="bulk" rows="6" placeholder="Câu 1: Nội dung câu hỏi&#10;*A. Đáp án đúng&#10;B. ...&#10;C. ...&#10;D. ..."></textarea><button onclick="run(async()=>{const r=await api('importQuestions',{text:v('bulk'),topic:v('tp')});alert('Đã thêm '+r.n+' câu'+(r.bad.length?', bỏ qua câu thứ '+r.bad:''));await load()})">Thêm câu hỏi</button><p>Hoặc chọn file:</p>${fileQ}<button onclick="upQuestions()">Nhập từ file</button>`)
     +box(qs.length+' câu hỏi',rows('questions',qs,q=>`<b>${esc(q.text)}</b><br>Đáp án: ${esc(key(q))}`));}
   const all=banks();
@@ -392,26 +394,20 @@ const key=q=>tf(q)?q.answer.map((x,i)=>'abcd'[i]+') '+(x?'Đúng':'Sai')).join('
 const addQ=x=>{dr.qs.push(x);dr.qs.sort((a,b)=>tf(a)-tf(b));dr.info=false;draw();jump(dr.qs.indexOf(x))};
 const tfRows=(x,i)=>x.options.map((o,j)=>`<div class="ans"><b>${'abcd'[j]})</b><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${[true,false].map(t=>`<button class="${x.answer[j]===t?'on':''}" onclick="dr.qs[${i}].answer[${j}]=${t};draw()">${t?'Đúng':'Sai'}</button>`).join('')}</div>`).join('');
 function editor(){
-  const q=dr.qs, head=`<div class="top"><button class="alt" onclick="closeEditor()">Hủy</button><input value="${esc(dr.title)}" placeholder="Tên đề" oninput="dr.title=this.value"><button class="alt" onclick="addQ(blank())">+ Câu 4 đáp án</button><button class="alt" onclick="addQ(blankTF())">+ Câu Đúng/Sai</button><button onclick="dr.info=!dr.info;draw();scrollTo(0,0)">${dr.info?'Sửa câu hỏi':'Tiếp tục'}</button></div>`;
-  const info=box('Thông tin đề',`${classSel()}${dr.type==='exam'?'<label>Số phút<input id="fm" type="number" value="50"></label>':''}<button onclick="publish()">Giao cho lớp</button>`);
+  const q=dr.qs, head=`<div class="top"><button class="alt" onclick="closeEditor()">Hủy</button><input value="${esc(dr.title)}" placeholder="Tên đề" oninput="dr.title=this.value"><button class="alt" onclick="addQ(blank())">+ Câu 4 đáp án</button><button class="alt" onclick="addQ(blankTF())">+ Câu Đúng/Sai</button><button onclick="if(dr.info){dr.saved=readCfg();dr.title=dr.saved.title;dr.pts=dr.saved.pts}else if(dr.saved){dr.saved.title=dr.title;dr.saved.pts=dr.pts}dr.info=!dr.info;draw();scrollTo(0,0)">${dr.info?'Sửa câu hỏi':'Tiếp tục'}</button></div>`;
+  if(dr.info)return head+`<div class="editor">${cfgForm(dr.saved||{type:dr.type,title:dr.title,minutes:dr.type==='exam'?50:0,pts:dr.pts})}</div>`;
   const cards=q.map((x,i)=>`<div class="box" id="q${i}"><div class="row0"><h2>Phần ${tf(x)?'II':'I'}, câu ${no(q,i)}</h2><button class="alt" onclick="dr.qs.splice(${i},1);draw()">Xóa câu</button></div>
     <textarea rows="${tf(x)?5:2}" oninput="dr.qs[${i}].text=this.value">${esc(x.text)}</textarea>${tf(x)?tfRows(x,i):`<div class="big opts">${x.options.map((o,j)=>`<div class="ans ${x.answer===j?'right':''}"><button title="Chọn làm đáp án đúng" onclick="dr.qs[${i}].answer=${j};draw()">${'ABCD'[j]}</button><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${x.answer===j?'✓':''}</div>`).join('')}</div>
     ${x.options.length<4?`<button class="alt" onclick="dr.qs[${i}].options.push('');draw()">+ Thêm đáp án</button>`:''}`}${valid(x)?'':'<p class="warn">Câu này còn thiếu nội dung hoặc chưa chọn đáp án đúng.</p>'}</div>`).join('');
-  return head+`<div class="split right editor"><div>${dr.info?info:cards}</div><div class="box panel"><h2>Danh sách câu hỏi (${q.length})</h2>${scoreBox()}
+  return head+`<div class="split right editor"><div>${cards}</div><div class="box panel"><h2>Danh sách câu hỏi (${q.length})</h2>${scoreBox()}
     <div class="nums">${q.map((x,i)=>(tf(x)&&no(q,i)===1?'<b class="wide">Phần II</b>':'')+`<button class="${valid(x)?'alt':''}" onclick="dr.info=false;draw();jump(${i})">${no(q,i)}</button>`).join('')}</div></div></div>`;
 }
 const jump=i=>document.getElementById('q'+i)?.scrollIntoView({block:'center'});
 const closeEditor=()=>{if(confirm('Bỏ đề đang soạn?')){dr=null;draw()}};
-const publish=()=>run(async()=>{
-  const title=dr.title.trim(), bad=dr.qs.map((q,i)=>valid(q)?0:i+1).filter(Boolean);
-  if(!title)throw Error('Hãy nhập tên đề ở đầu trang');
-  if(!dr.qs.length||bad.length)throw Error('Cần sửa câu: '+(bad.join(', ')||'chưa có câu nào'));
-  await api('importQuestions',{rows:dr.qs,topic:title,exam:{type:dr.type,pts:dr.pts,folder:fd,title,classId:v('cls'),minutes:dr.type==='exam'?+v('fm'):0}});
-  dr=null;mk=false;await load();alert('Đã giao đề');
-});
 function tView(){
   if(tab<0)return home();
   if(tab===7)return gradeView();
+  if(tab===8)return docsView();
   if(tab===0)return classView();
   if(tab===1||tab===2)return examView(tab===1?'exam':'homework');
   if(tab===5)return storeView();
@@ -421,21 +417,83 @@ function tView(){
   return box('Mở phòng thi đấu',`${topicSel()}<label>Số câu<input id="n" type="number" value="10"></label><label>Giây mỗi câu<input id="sec" type="number" value="20"></label><button onclick="run(async()=>live(await api('liveNew',{topic:v('topic'),n:v('n'),sec:v('sec')})))">Mở phòng</button>`);
 }
 function sView(){
-  if(tab<2){const l=D.exams.filter(e=>e.type===(tab?'homework':'exam'));
-    const done=l.filter(e=>e.done);
-    return (D.news.length?box('Bảng tin lớp',D.news.slice(0,3).map(n=>`<p>${link(n.text)}</p>`).join('')):'')+box('Kết quả của bạn',`<p>Đã làm <b>${done.length}/${l.length}</b> bài${done.length?`, điểm trung bình <b>${avg(done.map(e=>e.score))}</b>`:''}</p>`)+box('Của bạn',l.map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br>${e.n} câu${e.minutes?', '+e.minutes+' phút':''}${e.done?', điểm '+e.score:''}${e.note?'<br>Nhận xét: '+esc(e.note):''}</div>${e.closed?'<span>Đã đóng</span>':e.done&&!tab?'':`<button onclick="begin('${e.id}')">${e.done?'Làm lại':'Làm bài'}</button>`}</div>`).join('')||'<p>Giáo viên chưa giao bài.</p>');}
+  if(tab===5)return box('Tài liệu tham khảo',(D.docs||[]).map(d=>`<div class="row"><b>${esc(d.title)}</b><button onclick="readDoc('${d.id}')">Đọc</button></div>`).join('')||'<p>Chưa có tài liệu.</p>');
+  if(tab<2){const l=D.exams.filter(e=>e.type===(tab?'homework':'exam')), sc=l.filter(e=>e.done&&e.score!=null);
+    return (D.news.length?box('Bảng tin lớp',D.news.slice(0,3).map(n=>`<p>${link(n.text)}</p>`).join('')):'')+box('Kết quả của bạn',`<p>Đã làm <b>${l.filter(e=>e.done).length}/${l.length}</b> bài${sc.length?`, điểm trung bình <b>${avg(sc.map(e=>e.score))}</b>`:''}</p>`)
+    +box('Của bạn',l.map(e=>`<div class="row"><div><b>${esc(e.title)}</b><br><small>${e.n} câu${e.minutes?', '+e.minutes+' phút':''}${e.done&&e.score!=null?', điểm '+e.score:''}${e.close?', hạn '+when(e.close):''}${e.note?'<br>Nhận xét: '+esc(e.note):''}</small></div><span class="nowrap">${e.done?`<button class="alt" onclick="see('${e.id}')">${e.review?'Xem câu sai':'Kết quả'}</button> `:''}${e.closed?'Đã đóng':!e.done||e.again?`<button onclick="begin('${e.id}',${e.pw})">${e.done?'Làm lại':'Làm bài'}</button>`:''}</span></div>`).join('')||'<p>Giáo viên chưa giao bài.</p>');}
   if(tab<4)return (tab===2?D.courses:D.contents).map(x=>box(esc(x.title),link(x.body))).join('')||'<p>Chưa có nội dung.</p>';
   return box('Vào phòng thi đấu','<input id="room" inputmode="numeric" placeholder="Mã phòng"><button onclick="run(async()=>live(await api(\'liveJoin\',{pin:v(\'room\')})))">Vào phòng</button>');
 }
-const begin=id=>run(async()=>{
-  const e=await api('start',{id}); stop(); exam=e; away=0;
-  const key='bai'+D.name+id, ans=JSON.parse(localStorage.getItem(key)||'{}'); let sending=false;
-  $('#m').innerHTML=`<div class="clock" id="clk">${esc(e.title)}</div>`+e.qs.map((q,i)=>box('Câu '+(i+1),`<p>${esc(q.text)}</p>`+(q.type==='tf'?q.options.map((o,j)=>`<div class="opt">${'abcd'[j]}) ${esc(o)}<br>${[1,0].map(t=>`<label><input type="radio" name="${q.id}_${j}" value="${t}" ${ans[q.id]?.[j]===!!t?'checked':''}>${t?'Đúng':'Sai'}</label> &nbsp; `).join('')}</div>`).join(''):q.options.map((o,j)=>`<label class="opt"><input type="radio" name="${q.id}" value="${j}" ${ans[q.id]===j?'checked':''}>${esc(o)}</label>`).join('')))).join('')+'<button id="send">Nộp bài</button>';
-  $('#m').onchange=ev=>{if(exam){const[qid,k]=ev.target.name.split('_');if(k===undefined)ans[qid]=+ev.target.value;else(ans[qid]||=[null,null,null,null])[k]=ev.target.value==='1';localStorage.setItem(key,JSON.stringify(ans))}};
+const local=t=>t?new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+const radios=(n,cur,list)=>list.map(([k,t])=>`<label class="chk"><input type="radio" name="${n}" value="${k}" ${cur===k?'checked':''}>${t}</label>`).join('');
+const check=(id,on,t,val='')=>`<label class="chk"><input type="checkbox" ${id} value="${val}" ${on?'checked':''}>${t}</label>`;
+const num=(id,t,val)=>`<label>${t}<input id="${id}" type="number" min="0" step="0.05" value="${val}"></label>`;
+function cfgForm(x){
+  const c={tries:x.type==='exam'?1:0,shufQ:true,shufA:false,showScore:'done',showKey:'done',minScore:6,who:'class',...x.cfg}, p=x.pts||{mc:0.25,tf:1,pct:[10,25,50,100]};
+  const cls=x.classId?[x.classId,...(x.more||[])]:[D.classes[0]?.id];
+  const sec=['Cấu hình chung','Bảo mật','Đảo câu hỏi và đáp án','Thang điểm','Điểm và đáp án'];
+  const s=(i,h)=>`<div class="box" id="sec${i}"><h2>${sec[i]}</h2>${h}</div>`;
+  return `<div class="split right"><div>`
+  +s(0,`<label>Tên đề<input id="c_title" value="${esc(x.title)}"></label><label>Thời gian làm bài (phút, 0 là không giới hạn)<input id="c_min" type="number" min="0" value="${x.minutes}"></label>
+    <label>Bắt đầu giao (bỏ trống nếu không giới hạn)<input id="c_open" type="datetime-local" value="${local(c.open)}"></label><label>Kết thúc giao<input id="c_close" type="datetime-local" value="${local(c.close)}"></label>
+    <p><b>Ai được phép làm</b></p>${radios('who',c.who,[['all','Tất cả học sinh'],['class','Giao theo lớp'],['student','Giao theo học sinh']])}
+    <details open><summary>Chọn lớp</summary>${D.classes.map(k=>check('class="c_cls"',cls.includes(k.id),esc(k.name),k.id)).join('')}</details>
+    <details><summary>Chọn học sinh</summary>${D.classes.map(k=>`<p><b>${esc(k.name)}</b></p>`+sorted(k).map(h=>check('class="c_stu"',c.students?.includes(h.id),esc(h.name),h.id)).join('')).join('')}</details>`)
+  +s(1,`<label>Số lượt làm (0 là không giới hạn)<input id="c_tries" type="number" min="0" value="${c.tries}"></label><label>Mật khẩu đề thi (bỏ trống nếu không cần)<input id="c_pw" value="${esc(c.password)}"></label>${check('id="c_watch"',c.watch,'Giám sát thoát màn hình')}${check('id="c_closed"',x.closed,'Đóng đề')}`)
+  +s(2,`${check('id="c_shufQ"',c.shufQ,'Đảo câu hỏi (mỗi học sinh một thứ tự, giữ riêng từng phần)')}${check('id="c_shufA"',c.shufA,'Đảo đáp án A, B, C, D và các ý a, b, c, d')}<p>Tạo đề con: lấy ngẫu nhiên từ đề gốc (0 là lấy hết).</p>${num('c_takeMC','Số câu phần I',c.takeMC||0)}${num('c_takeTF','Số câu phần II',c.takeTF||0)}`)
+  +s(3,`${num('c_mc','Phần I: điểm mỗi câu',p.mc)}${num('c_tf','Phần II: điểm mỗi câu',p.tf)}${p.pct.map((v,i)=>num('c_p'+i,`Đúng ${i+1} ý (%)`,v)).join('')}<p>Điểm được quy về thang 10.</p>`)
+  +s(4,`<p><b>Cho xem điểm</b></p>${radios('showScore',c.showScore,[['none','Không'],['done','Khi làm bài xong'],['all','Khi tất cả thi xong']])}<p><b>Cho xem đề và đáp án</b></p>${radios('showKey',c.showKey,[['none','Không'],['done','Khi làm bài xong'],['all','Khi tất cả thi xong'],['score','Khi đạt số điểm']])}${num('c_minScore','Số điểm để được xem đáp án',c.minScore)}${check('id="c_hide"',c.hideWrong,'Ẩn đáp án đúng của câu làm sai')}`)
+  +`</div><div class="box panel"><h2>Mục lục</h2>${sec.map((t,i)=>`<button class="side" onclick="document.getElementById('sec${i}').scrollIntoView()">${t}</button>`).join('')}<button class="full" onclick="${dr?'publish()':'saveCfg()'}">${dr?'Xuất bản':'Lưu cấu hình'}</button></div></div>`;
+}
+function readCfg(){
+  const el=id=>document.getElementById(id), pick=n=>document.querySelector(`[name=${n}]:checked`).value, list=s=>[...document.querySelectorAll(s+':checked')].map(e=>e.value), time=id=>new Date(v(id)).getTime()||0;
+  const who=pick('who'), students=list('.c_stu');
+  const cls=who==='all'?D.classes.map(c=>c.id):who==='student'?[...new Set(D.students.filter(s=>students.includes(s.id)).map(s=>s.classId))]:list('.c_cls');
+  return{title:v('c_title').trim(),minutes:+v('c_min'),classId:cls[0],more:cls.slice(1),closed:el('c_closed').checked,
+    pts:{mc:+v('c_mc'),tf:+v('c_tf'),pct:[0,1,2,3].map(i=>+v('c_p'+i))},
+    cfg:{who,students,open:time('c_open'),close:time('c_close'),tries:+v('c_tries'),password:v('c_pw').trim(),watch:el('c_watch').checked,shufQ:el('c_shufQ').checked,shufA:el('c_shufA').checked,takeMC:+v('c_takeMC'),takeTF:+v('c_takeTF'),showScore:pick('showScore'),showKey:pick('showKey'),minScore:+v('c_minScore'),hideWrong:el('c_hide').checked}};
+}
+const checkCfg=o=>{if(!o.title)throw Error('Hãy nhập tên đề');if(!o.classId)throw Error('Hãy chọn lớp hoặc học sinh');return o};
+const saveCfg=()=>run(async()=>{await api('examSave',{id:ex,...checkCfg(readCfg())});await load();alert('Đã lưu cấu hình')});
+const publish=()=>run(async()=>{
+  const bad=dr.qs.map((q,i)=>valid(q)?0:i+1).filter(Boolean);
+  if(!dr.qs.length||bad.length)throw Error('Cần sửa câu: '+(bad.join(', ')||'chưa có câu nào'));
+  const o=checkCfg(readCfg());
+  await api('importQuestions',{rows:dr.qs,topic:o.title,exam:{type:dr.type,folder:fd,...o}});
+  dr=null;mk=false;await load();alert('Đã giao đề');
+});
+// Tài liệu tham khảo
+const hideKey=t=>t.replace(/^\s*(BẢNG )?ĐÁP ÁN[\s\S]*$/m,'').replace(/(^|\t)[ ]*\*[ ]*(?=[A-Da-d]\s*[.)])/gm,'$1').replace(/[ ]*\((Đ|S|Đúng|Sai)\)/g,'').replace(/^\s*Đáp án.*$/gmi,'');
+const loadDoc=()=>run(async()=>{const f=file('df'), r=await readQuestions(f);if(!r.text)throw Error('Chỉ nhận file Word hoặc PDF');
+  document.getElementById('db').value=document.getElementById('hk').checked?hideKey(r.text):r.text;if(!v('dt'))document.getElementById('dt').value=f.name.replace(/\.\w+$/,'')});
+const saveDoc=()=>{if(v('dt').trim()&&v('db').trim())add('docs',{title:v('dt').trim(),classId:v('cls'),body:v('db')});else alert('Cần có tiêu đề và nội dung')};
+const docsView=()=>box('Thêm tài liệu',`<input id="df" type="file" accept=".docx,.pdf">${check('id="hk"',true,'Ẩn đáp án khi đọc file')}<p><button class="alt" onclick="loadDoc()">Đọc file</button></p><input id="dt" placeholder="Tiêu đề">${classSel(true)}<textarea id="db" rows="10" placeholder="Nội dung đọc được từ file, hãy xem lại trước khi lưu. Có thể dán link Drive."></textarea><button onclick="saveDoc()">Đưa cho học sinh</button>`)
+  +box('Đã đăng',rows('docs',D.docs||[],d=>`<details><summary><b>${esc(d.title)}</b></summary>${link(d.body)}</details>`));
+const shareBank=hide=>run(async()=>{
+  const body=D.questions.filter(q=>q.topic===bank).map((q,i)=>`Câu ${i+1}: ${q.text}\n`+q.options.map((o,j)=>{const tf=q.type==='tf';return(!hide&&(tf?q.answer[j]:q.answer===j)?'*':'')+(tf?'abcd'[j]+') ':'ABCD'[j]+'. ')+o}).join('\n')).join('\n\n');
+  await api('add',{col:'docs',item:{title:bank,classId:'',body}});alert('Đã đưa vào Tài liệu tham khảo');await load()});
+const readDoc=id=>run(async()=>{const d=await api('doc',{id});document.getElementById('m').innerHTML=`<button class="alt" onclick="draw()">Quay lại</button>`+box(esc(d.title),link(d.body))});
+// Học sinh làm bài và xem lại
+function reviewHtml(r){
+  return box('Điểm của bạn: '+(r.score??'chưa công bố'),(r.note?`<p>Nhận xét: ${esc(r.note)}</p>`:'')+(r.review?`<p>Số câu chưa đúng: <b>${r.review.filter(q=>!q.ok).length}</b></p>`:'<p>Đề và đáp án chưa được công bố.</p>')+`<button onclick="go(${tab})">Quay lại</button>`)
+  +(r.review||[]).map((q,n)=>box(`Câu ${n+1}: ${q.ok?'Đúng':'Chưa đúng'}`,`<p>${esc(q.text)}</p>`+q.options.map(([i,t],p)=>{
+    if(q.type==='tf'){const m=q.mine?.[i];return `<div class="opt ${q.key?m===q.key[i]?'good':'bad':''}">${'abcd'[p]}) ${esc(t)}<br><small>Bạn chọn: ${m==null?'bỏ trống':m?'Đúng':'Sai'}${q.key?'. Đáp án: '+(q.key[i]?'Đúng':'Sai'):''}</small></div>`}
+    return `<div class="opt ${q.key===i?'good':q.mine===i?'bad':''}">${'ABCD'[p]}. ${esc(t)}${q.mine===i?' <b>(bạn chọn)</b>':''}${q.key===i?' ✓':''}</div>`}).join(''))).join('');
+}
+const see=id=>run(async()=>{const r=await api('review',{id});document.getElementById('m').innerHTML=reviewHtml(r)});
+const begin=(id,needPw)=>run(async()=>{
+  const pw=needPw?prompt('Nhập mật khẩu đề thi')||'':'';
+  const e=await api('start',{id,pw}); stop(); exam=e; away=0;
+  const key='bai'+e.aid, ans=JSON.parse(localStorage.getItem(key)||'{}'); let sending=false;
+  away=+localStorage.getItem(key+'a')||0;
+  $('#m').innerHTML=`<div class="clock" id="clk">${esc(e.title)}</div>`+e.qs.map((q,n)=>box('Câu '+(n+1),`<p>${esc(q.text)}</p>`+q.options.map(([i,t],p)=>q.type==='tf'
+    ?`<div class="opt">${'abcd'[p]}) ${esc(t)}<br>${[1,0].map(x=>`<label><input type="radio" name="${q.id}_${i}" value="${x}" ${ans[q.id]?.[i]===!!x?'checked':''}> ${x?'Đúng':'Sai'}</label> &nbsp; `).join('')}</div>`
+    :`<label class="opt"><input type="radio" name="${q.id}" value="${i}" ${ans[q.id]===i?'checked':''}>${'ABCD'[p]}. ${esc(t)}</label>`).join(''))).join('')+'<button id="send">Nộp bài</button>';
+  $('#m').onchange=ev=>{if(!exam)return;const[qid,k]=ev.target.name.split('_');if(k===undefined)ans[qid]=+ev.target.value;else(ans[qid]||=[null,null,null,null])[k]=ev.target.value==='1';localStorage.setItem(key,JSON.stringify(ans))};
+  if(e.watch)window.onfocus=()=>{if(exam&&away){localStorage.setItem(key+'a',away);$('#clk').title=away;alert(`Bạn đã rời màn hình ${away} lần. Giáo viên sẽ thấy điều này.`)}};
   const send=async()=>{if(sending)return;sending=true;
-    try{const r=await api('submit',{id,answers:ans,away});stop();localStorage.removeItem(key);
-      $('#m').innerHTML=box('Điểm của bạn: '+r.score,(r.review||[]).map(x=>`<p>${x.ok?'✅':'❌'} ${esc(x.text)}<br>Đáp án: ${esc(x.right)}</p>`).join('')+`<button onclick="go(${tab})">Quay lại</button>`);
-    }catch(err){sending=false;$('#clk').textContent='Chưa nộp được, hãy bấm Nộp bài lại. '+err.message}};
+    try{const r=await api('submit',{id,answers:ans,away});stop();window.onfocus=null;localStorage.removeItem(key);localStorage.removeItem(key+'a');$('#m').innerHTML=reviewHtml(r);scrollTo(0,0)}
+    catch(err){sending=false;$('#clk').textContent='Chưa nộp được, hãy bấm Nộp bài lại. '+err.message}};
   $('#send').onclick=()=>{if(confirm('Nộp bài?'))send()};
   if(e.left!==null){const end=Date.now()+e.left*1000;let tried=0;
     clock=setInterval(()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));$('#clk').textContent=`Còn ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;if(!s&&Date.now()-tried>5000){tried=Date.now();send()}},500);}
