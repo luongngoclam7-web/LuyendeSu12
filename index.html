@@ -56,6 +56,7 @@ tr[hidden]{display:none}.nowrap{white-space:nowrap}td input[type=checkbox],th in
 const $=s=>document.querySelector(s), v=id=>document.getElementById(id).value;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const link=s=>esc(s).replace(/https?:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g,'<br>');
+document.addEventListener('focusin',e=>{if(e.target.matches('input,textarea')){e.target.setAttribute('autocomplete','off');e.target.spellcheck=false}});
 let token=sessionStorage.t, role=sessionStorage.r, tab=0, D, gen=0, clock, away=0, exam;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&exam)away++});
 
@@ -220,7 +221,7 @@ function createForms(type){
 const day=t=>t?new Date(t).toLocaleDateString('vi-VN'):'';
 const results=a=>`<table><tr><th>Họ tên<th>Điểm<th>Rời trang<th>Ghi chú</tr>${a.map(x=>`<tr><td>${esc(D.students.find(s=>s.id===x.student)?.name)}<td>${x.score??'đang làm'}<td>${x.away??''}<td>${x.late?'nộp muộn':''}</tr>`).join('')}</table>`;
 let ex='', ev=0, fl='done';
-const openExam=id=>{ex=id;ev=0;fl='done';draw();scrollTo(0,0)};
+const openExam=id=>{scans=[];ex=id;ev=0;fl='done';draw();scrollTo(0,0)};
 const when=t=>t?new Date(t).toLocaleString('vi-VN'):'';
 const spent=ms=>`${Math.floor(ms/60000)} phút ${Math.round(ms/1000)%60} giây`;
 function resultView(e){
@@ -228,10 +229,11 @@ function resultView(e){
   const done=st.filter(s=>at(s)?.done), sc=done.map(s=>at(s).score);
   const item=(i,t)=>`<button class="side ${ev===i?'on':''}" onclick="ev=${i};draw()">${t}</button>`;
   const left=`<div class="box"><h2>${esc(e.title)}</h2><p>${day(e.at)}<br>${e.qs.length} câu, ${done.length} lượt nộp</p><hr>
-  ${item(0,'Danh sách đã thi')}${item(1,'Cài đặt')}${item(2,'Thống kê')}${item(3,'Bảng xếp hạng')}<button class="side warn" onclick="del('exams','${e.id}')">Xóa đề</button><hr>
+  ${item(0,'Danh sách đã thi')}${item(1,'Cài đặt')}${item(2,'Thống kê')}${item(3,'Bảng xếp hạng')}${item(4,'Chấm phiếu giấy')}<button class="side warn" onclick="del('exams','${e.id}')">Xóa đề</button><hr>
   <b>Giao cho</b>${cs.map(c=>`<div class="row"><span>${esc(c.name)}</span><span><button class="alt" onclick="share('${c.code}')">Chia sẻ</button> ${cs.length>1?`<button class="alt" onclick="dropClass('${e.id}','${c.id}')">Bỏ</button>`:''}</span></div>`).join('')}<select onchange="act('${e.id}',this.value)"><option value="">+ Giao thêm cho lớp</option>${D.classes.filter(x=>!has(e,x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>`;
   let body;
-  if(ev===1) body=cfgForm(e);
+  if(ev===4) body=scanView(e);
+  else if(ev===1) body=cfgForm(e);
   else if(ev===2){
     const band=(a,b)=>sc.filter(x=>x>=a&&x<b).length;
     body=box('Thống kê điểm',`<p>Điểm trung bình ${avg(sc)||'–'}, cao nhất ${sc.length?Math.max(...sc):'–'}, thấp nhất ${sc.length?Math.min(...sc):'–'}</p>`+tableHtml(['Dưới 5','5 đến dưới 6,5','6,5 đến dưới 8','Từ 8'],[[band(0,5),band(5,6.5),band(6.5,8),band(8,11)]]))
@@ -249,6 +251,80 @@ function resultView(e){
 const dropClass=(id,c)=>{if(confirm('Bỏ giao đề cho lớp này? Bài đã nộp vẫn được lưu.'))run(async()=>{await api('examClasses',{id,remove:c});await load()})};
 const note=id=>{const t=prompt('Nhận xét',D.attempts.find(a=>a.id===id).note||'');if(t!==null)run(async()=>{await api('note',{id,text:t});await load()})};
 const redo=id=>{if(confirm('Xóa bài đã làm để học sinh làm lại?'))run(async()=>{await api('redo',{id});await load()})};
+// Phiếu trả lời A4 (1240x1754). Khi in và khi quét dùng chung tọa độ này
+const MARKS=[[70,70],[1170,70],[70,1684],[1170,1684]];
+function layout(){
+  const b=[];
+  for(let c=0;c<8;c++)for(let d=0;d<10;d++)b.push({g:'s'+c,v:d,x:800+c*45,y:250+d*36});
+  for(let i=0;i<40;i++)for(let k=0;k<4;k++)b.push({g:'m'+i,v:k,x:180+Math.floor(i/10)*270+k*42,y:690+(i%10)*42});
+  for(let i=0;i<8;i++)for(let j=0;j<4;j++)for(let k=0;k<2;k++)b.push({g:'t'+i+'_'+j,v:k,x:200+(i%4)*270+k*55,y:1210+Math.floor(i/4)*230+j*42});
+  return b;
+}
+// gray: mảng độ xám. Trả về {mã nhóm: giá trị được tô}
+function readSheet(gray,W,H){
+  const I=new Float64Array((W+1)*(H+1));
+  for(let y=0;y<H;y++){let s=0;for(let x=0;x<W;x++){s+=gray[y*W+x];I[(y+1)*(W+1)+x+1]=I[y*(W+1)+x+1]+s}}
+  const R=Math.round(W/12),dark=new Uint8Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const a=Math.max(0,x-R),c=Math.min(W,x+R),t=Math.max(0,y-R),d=Math.min(H,y+R);
+    const mean=(I[d*(W+1)+c]-I[t*(W+1)+c]-I[d*(W+1)+a]+I[t*(W+1)+a])/((c-a)*(d-t));dark[y*W+x]=gray[y*W+x]<mean*.72?1:0}
+  const seen=new Uint8Array(W*H),found=[];
+  for(let i=0;i<W*H;i++){if(!dark[i]||seen[i])continue;
+    const st=[i];seen[i]=1;let n=0,sx=0,sy=0,x0=W,x1=0,y0=H,y1=0;
+    while(st.length){const p=st.pop(),x=p%W,y=(p-x)/W;n++;sx+=x;sy+=y;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+      for(const q of[x>0?p-1:-1,x<W-1?p+1:-1,p-W,p+W])if(q>=0&&q<W*H&&dark[q]&&!seen[q]){seen[q]=1;st.push(q)}}
+    const w=x1-x0+1,h=y1-y0+1;
+    if(w>W*.018&&w<W*.07&&w/h>.7&&w/h<1.4&&n/(w*h)>.7)found.push({x:sx/n,y:sy/n,n})}
+  const big=found.filter(f=>f.n>Math.max(...found.map(f=>f.n))*.55);
+  const pts=[[0,0],[W,0],[0,H],[W,H]].map(([x,y])=>big.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0]);
+  if(new Set(pts).size<4||!pts[0])throw Error('Không thấy đủ 4 ô vuông đen ở góc phiếu. Chụp thẳng, đủ sáng, thấy cả tờ');
+  // Phép biến đổi phối cảnh từ tọa độ phiếu sang ảnh
+  const M=[];MARKS.forEach(([x,y],i)=>{const{x:u,y:v}=pts[i];M.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])});
+  for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;[M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<8;r++)if(r!==c){const f=M[r][c]/M[c][c];for(let k=c;k<9;k++)M[r][k]-=f*M[c][k]}}
+  const h=M.map((r,i)=>r[8]/r[i]);
+  const map=(x,y)=>{const d=h[6]*x+h[7]*y+1;return[(h[0]*x+h[1]*y+h[2])/d,(h[3]*x+h[4]*y+h[5])/d]};
+  const groups={};
+  layout().forEach(b=>{let on=0,all=0;for(let dy=-8;dy<=8;dy+=2)for(let dx=-8;dx<=8;dx+=2){if(dx*dx+dy*dy>64)continue;const[u,v]=map(b.x+dx,b.y+dy);all++;on+=dark[Math.round(v)*W+Math.round(u)]||0}
+    (groups[b.g]||=[]).push([on/all,b.v])});
+  const out={};
+  for(const g in groups){const hit=groups[g].filter(([f])=>f>.55);out[g]=hit.length===1?hit[0][1]:null}
+  return out;
+}
+function sheetCanvas(title){
+  const c=document.createElement('canvas');c.width=1240;c.height=1754;const g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,1240,1754);g.fillStyle='#000';MARKS.forEach(([x,y])=>g.fillRect(x-20,y-20,40,40));
+  const text=(t,x,y,s=22,w='')=>{g.fillStyle='#000';g.font=`${w} ${s}px Arial`;g.fillText(t,x,y)};
+  text('PHIẾU TRẢ LỜI TRẮC NGHIỆM',130,140,34,'bold');text(title.slice(0,45),130,185,24);
+  ['Họ và tên: ..................................................','Lớp: ....................','Tô kín một ô tròn bằng bút đen.'].forEach((t,i)=>text(t,130,260+i*60));
+  text('SỐ BÁO DANH',800,205,22,'bold');text('PHẦN I',130,645,26,'bold');text('PHẦN II (Đ: Đúng, S: Sai)',130,1135,26,'bold');
+  layout().forEach(b=>{g.beginPath();g.arc(b.x,b.y,13,0,7);g.strokeStyle='#666';g.stroke();text(b.g[0]==='s'?b.v:b.g[0]==='m'?'ABCD'[b.v]:'ĐS'[b.v],b.x-7,b.y+5,14);
+    if(b.g[0]==='m'&&b.v===0)text(+b.g.slice(1)+1,b.x-60,b.y+7,20);
+    if(b.g[0]==='t'&&b.v===0){const[i,j]=b.g.slice(1).split('_').map(Number);text('abcd'[j],b.x-35,b.y+7,20);if(!j)text('Câu '+(i+1),b.x-35,b.y-30,20,'bold')}});
+  return c;
+}
+let scans=[];
+const printSheet=id=>{const e=D.exams.find(e=>e.id===id),a=document.createElement('a');a.href=sheetCanvas(e.title).toDataURL('image/png');a.download='phieu-tra-loi.png';a.click()};
+function printExam(id){const e=D.exams.find(e=>e.id===id),part=tf=>e.qs.filter(q=>(q.type==='tf')===tf).map((q,i)=>`<p><b>Câu ${i+1}.</b> ${esc(q.text)}<br>${q.options.map((o,j)=>(tf?'abcd'[j]+') ':'ABCD'[j]+'. ')+esc(o)).join('<br>')}</p>`).join('');
+  const w=open('');w.document.write(`<meta charset="utf-8"><title>${esc(e.title)}</title><h3>${esc(e.title)}</h3><h4>Phần I</h4>${part(false)}<h4>Phần II</h4>${part(true)}`);w.document.close();w.print()}
+const scanFiles=(id,files)=>run(async()=>{
+  const e=D.exams.find(e=>e.id===id),mc=e.qs.filter(q=>q.type!=='tf').length,tn=e.qs.length-mc;
+  if(mc>40||tn>8)throw Error('Phiếu chỉ đủ cho 40 câu phần I và 8 câu phần II');
+  scans=[];
+  for(const f of files){const img=await createImageBitmap(f),k=Math.min(1,1400/img.width),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+    const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);const d=g.getImageData(0,0,c.width,c.height).data,gray=new Uint8Array(c.width*c.height);
+    for(let i=0;i<gray.length;i++)gray[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;
+    const s={file:f.name,url:URL.createObjectURL(f)};
+    try{const r=readSheet(gray,c.width,c.height);
+      s.sbd=[...Array(8)].map((_,i)=>r['s'+i]??'').join('');
+      s.mc=[...Array(mc)].map((_,i)=>'ABCD'[r['m'+i]]||'-').join('');
+      s.tf=[...Array(tn)].map((_,i)=>[0,1,2,3].map(j=>'ĐS'[r[`t${i}_${j}`]]||'-').join('')).join(' ')}
+    catch(x){s.error=x.message}
+    scans.push(s)}
+  draw();
+});
+const scanView=e=>box('Chấm phiếu giấy',`<p>1. <button class="alt" onclick="printSheet('${e.id}')">Tải phiếu trả lời</button> <button class="alt" onclick="printExam('${e.id}')">In đề giấy</button></p><p>2. In phiếu đúng khổ A4, học sinh tô, rồi chụp thẳng từng tờ.</p><p>3. Chọn ảnh các phiếu:</p><input type="file" accept="image/*" multiple onchange="scanFiles('${e.id}',[...this.files])">`)
+  +scans.map((s,i)=>box(esc(s.file),`<a href="${s.url}" target="_blank">Xem ảnh</a>`+(s.error?`<p class="warn">${esc(s.error)}</p>`:`<label>Số báo danh<input value="${s.sbd}" oninput="scans[${i}].sbd=this.value"></label><label>Phần I (dấu - là bỏ trống hoặc tô hai ô)<input value="${s.mc}" oninput="scans[${i}].mc=this.value"></label><label>Phần II<input value="${s.tf}" oninput="scans[${i}].tf=this.value"></label>${s.done?`<p><b>${esc(s.done)}</b></p>`:`<button onclick="savePaper('${e.id}',${i})">Lưu điểm</button>`}`))).join('');
+const savePaper=(id,i)=>run(async()=>{const s=scans[i];const r=await api('paper',{id,sbd:s.sbd,mc:s.mc,tf:s.tf});s.done=`Đã lưu: ${r.name}, ${r.score} điểm`;D=await api('data');draw()});
 function examView(type){
   const open=D.exams.find(e=>e.id===ex&&e.type===type); if(open)return resultView(open);
   const all=D.exams.filter(e=>e.type===type), folders=(D.folders||[]).filter(f=>f.type===type), cur=folders.find(f=>f.id===fd);
@@ -374,7 +450,7 @@ const scoreBox=()=>{const p=dr.pts,a=dr.qs.filter(x=>!tf(x)).length,b=dr.qs.filt
   return `<h2>Cài đặt điểm</h2>${inp('Phần I: điểm mỗi câu',p.mc,'dr.pts.mc')}<p>${a} câu = ${r(a*p.mc)} điểm</p>${inp('Phần II: điểm mỗi câu',p.tf,'dr.pts.tf')}<p>${b} câu = ${r(b*p.tf)} điểm</p>
   ${p.pct.map((x,i)=>inp(`Đúng ${i+1} ý (% điểm câu)`,x,`dr.pts.pct[${i}]`)).join('')}<p><b>Tổng: ${total} điểm</b>${total===10?'':'<br><span class="warn">Khác 10: điểm học sinh sẽ được quy về thang 10.</span>'}</p>`};
 const openEditor=(type,qs,title)=>{dr={pts:{mc:0.25,tf:1,pct:[10,25,50,100]},type,qs:qs.sort((a,b)=>(a.type==='tf')-(b.type==='tf')),title};src='';draw();scrollTo(0,0)};
-const takeFile=(type,f)=>run(async()=>{if(!f)return;const data=await readQuestions(f);const r=await api('parse',data);openEditor(type,r.qs,f.name.replace(/\.\w+$/,''))});
+const takeFile=(type,f)=>run(async()=>{if(!f)return;const data=await readQuestions(f);const r=await api('parse',data);openEditor(type,r.qs,f.name.replace(/\.\w+$/,'').replace(/_+/g,' ').normalize('NFC'))});
 const pickFile=(type,accept)=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>takeFile(type,i.files[0]);i.click()};
 const blank=()=>({text:'',options:['','','',''],answer:-1});
 function createView(type){
