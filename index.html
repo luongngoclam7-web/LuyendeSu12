@@ -332,7 +332,11 @@ function storeView(){
 }
 let dr=null, src='';
 window.onbeforeunload=()=>dr?true:undefined;
-const openEditor=(type,qs,title)=>{dr={type,qs:qs.sort((a,b)=>(a.type==='tf')-(b.type==='tf')),title};src='';draw();scrollTo(0,0)};
+const scoreBox=()=>{const p=dr.pts,a=dr.qs.filter(x=>!tf(x)).length,b=dr.qs.filter(tf).length,r=n=>+n.toFixed(2),total=r(a*p.mc+b*p.tf);
+  const inp=(label,val,set)=>`<label>${label}<input type="number" min="0" step="0.05" value="${val}" onchange="${set}=+this.value;draw()"></label>`;
+  return `<h2>Cài đặt điểm</h2>${inp('Phần I: điểm mỗi câu',p.mc,'dr.pts.mc')}<p>${a} câu = ${r(a*p.mc)} điểm</p>${inp('Phần II: điểm mỗi câu',p.tf,'dr.pts.tf')}<p>${b} câu = ${r(b*p.tf)} điểm</p>
+  ${p.pct.map((x,i)=>inp(`Đúng ${i+1} ý (% điểm câu)`,x,`dr.pts.pct[${i}]`)).join('')}<p><b>Tổng: ${total} điểm</b>${total===10?'':'<br><span class="warn">Khác 10: điểm học sinh sẽ được quy về thang 10.</span>'}</p>`};
+const openEditor=(type,qs,title)=>{dr={pts:{mc:0.25,tf:1,pct:[10,25,50,100]},type,qs:qs.sort((a,b)=>(a.type==='tf')-(b.type==='tf')),title};src='';draw();scrollTo(0,0)};
 const takeFile=(type,f)=>run(async()=>{if(!f)return;const data=await readQuestions(f);const r=await api('parse',data);openEditor(type,r.qs,f.name.replace(/\.\w+$/,''))});
 const pickFile=(type,accept)=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>takeFile(type,i.files[0]);i.click()};
 const blank=()=>({text:'',options:['','','',''],answer:-1});
@@ -358,7 +362,7 @@ function editor(){
   const cards=q.map((x,i)=>`<div class="box" id="q${i}"><div class="row0"><h2>Phần ${tf(x)?'II':'I'}, câu ${no(q,i)}</h2><button class="alt" onclick="dr.qs.splice(${i},1);draw()">Xóa câu</button></div>
     <textarea rows="${tf(x)?5:2}" oninput="dr.qs[${i}].text=this.value">${esc(x.text)}</textarea>${tf(x)?tfRows(x,i):`<div class="big opts">${x.options.map((o,j)=>`<div class="ans ${x.answer===j?'right':''}"><button title="Chọn làm đáp án đúng" onclick="dr.qs[${i}].answer=${j};draw()">${'ABCD'[j]}</button><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${x.answer===j?'✓':''}</div>`).join('')}</div>
     ${x.options.length<4?`<button class="alt" onclick="dr.qs[${i}].options.push('');draw()">+ Thêm đáp án</button>`:''}`}${valid(x)?'':'<p class="warn">Câu này còn thiếu nội dung hoặc chưa chọn đáp án đúng.</p>'}</div>`).join('');
-  return head+`<div class="split right editor"><div>${dr.info?info:cards}</div><div class="box panel"><h2>Danh sách câu hỏi (${q.length})</h2><p>Phần I: ${q.filter(x=>!tf(x)).length} câu, 0,25 điểm/câu.<br>Phần II: ${q.filter(tf).length} câu, tối đa 1 điểm/câu.<br>Tổng được quy về thang 10.</p>
+  return head+`<div class="split right editor"><div>${dr.info?info:cards}</div><div class="box panel"><h2>Danh sách câu hỏi (${q.length})</h2>${scoreBox()}
     <div class="nums">${q.map((x,i)=>(tf(x)&&no(q,i)===1?'<b class="wide">Phần II</b>':'')+`<button class="${valid(x)?'alt':''}" onclick="dr.info=false;draw();jump(${i})">${no(q,i)}</button>`).join('')}</div></div></div>`;
 }
 const jump=i=>document.getElementById('q'+i)?.scrollIntoView({block:'center'});
@@ -367,7 +371,7 @@ const publish=()=>run(async()=>{
   const title=dr.title.trim(), bad=dr.qs.map((q,i)=>valid(q)?0:i+1).filter(Boolean);
   if(!title)throw Error('Hãy nhập tên đề ở đầu trang');
   if(!dr.qs.length||bad.length)throw Error('Cần sửa câu: '+(bad.join(', ')||'chưa có câu nào'));
-  await api('importQuestions',{rows:dr.qs,topic:title,exam:{type:dr.type,folder:fd,title,classId:v('cls'),minutes:dr.type==='exam'?+v('fm'):0}});
+  await api('importQuestions',{rows:dr.qs,topic:title,exam:{type:dr.type,pts:dr.pts,folder:fd,title,classId:v('cls'),minutes:dr.type==='exam'?+v('fm'):0}});
   dr=null;mk=false;await load();alert('Đã giao đề');
 });
 function tView(){

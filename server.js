@@ -232,9 +232,10 @@ const student = {
     if (!a.done) {
       // Phần I: 0,25 điểm/câu. Phần II: đúng 1-4 ý được 0,1; 0,25; 0,5; 1 điểm. Quy về thang 10
       let got = 0, max = 0;
+      const p = e.pts || {}, mc = +p.mc > 0 ? +p.mc : 0.25, tfp = +p.tf > 0 ? +p.tf : 1, pct = p.pct || [10, 25, 50, 100];
       e.qs.forEach(q => {
-        if (q.type === 'tf') { max += 1; got += [0, 0.1, 0.25, 0.5, 1][hits(q, answers[q.id])]; }
-        else { max += 0.25; if (answers[q.id] === q.answer) got += 0.25; }
+        if (q.type === 'tf') { max += tfp; got += tfp * ([0, ...pct][hits(q, answers[q.id])] || 0) / 100; }
+        else { max += mc; if (answers[q.id] === q.answer) got += mc; }
       });
       Object.assign(a, { done: Date.now(), answers, away: +away || 0, score: Math.round(got / max * 1000) / 100,
         late: e.type === 'exam' && Date.now() - a.start > (e.minutes * 60 + 60) * 1000 });
