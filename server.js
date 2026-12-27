@@ -171,6 +171,24 @@ const teacher = {
     // giữ lại số lần đã thi
     a.redo = true; save();
   },
+  paper({ id, sbd, mc, tf }) {
+    const e = db.exams.find(e => e.id === id); need(e, 'Không tìm thấy đề');
+    const bare = x => String(x || '').trim().replace(/^0+/, ''), classes = [e.classId, ...(e.more || [])];
+    const list = db.students.filter(s => classes.includes(s.classId) && bare(sbd) && bare(s.sbd) === bare(sbd));
+    need(list.length === 1, list.length ? 'Số báo danh bị trùng giữa các lớp' : 'Không có học sinh số báo danh ' + sbd);
+    const parts = String(tf || '').toUpperCase().replace(/\s/g, ''), answers = {};
+    e.qs.filter(q => q.type !== 'tf').forEach((q, i) => { const k = 'ABCD'.indexOf(String(mc || '').toUpperCase()[i] || '?'); if (k >= 0) answers[q.id] = k; });
+    e.qs.filter(q => q.type === 'tf').forEach((q, i) => answers[q.id] = [0, 1, 2, 3].map(j => ({ 'Đ': true, S: false })[parts[i * 4 + j]] ?? null));
+    const me = list[0], old = db.attempts.find(a => a.exam === id && a.student === me.id), now = Date.now();
+    const order = e.qs.map(q => q.id), score = grade(e, order, answers);
+    db.attempts = db.attempts.filter(a => a !== old);
+    db.attempts.push({ id: uid(), n: old?.n || 1, exam: id, student: me.id, order, opts: {}, answers, score, start: now, done: now, paper: true, note: old?.note });
+    save(); return { name: me.name, score };
+  },
+  work({ id }) {
+    const a = db.attempts.find(a => a.id === id && a.done), e = a && db.exams.find(e => e.id === a.exam); need(e, 'Chưa có bài làm');
+    return result({ ...e, cfg: { showScore: 'done', showKey: 'done' } }, a);
+  },
   examSave({ id, title, minutes, closed, classId, more, cfg, pts }) {
     const e = db.exams.find(e => e.id === id); need(e && title && db.classes.some(c => c.id === classId), 'Thiếu tên đề hoặc lớp');
     Object.assign(e, { title, minutes: +minutes || 0, closed: !!closed, classId, more, cfg, pts }); save();
@@ -227,6 +245,16 @@ function result(e, a) {
   }) : null;
   return { score: when(c.showScore) ? a.score : null, review, note: a.note };
 }
+// Điểm tính trên các câu có trong đề của học sinh, quy về thang 10
+function grade(e, order, answers) {
+  let got = 0, max = 0;
+  const p = e.pts || {}, mc = +p.mc > 0 ? +p.mc : 0.25, tfp = +p.tf > 0 ? +p.tf : 1, pct = p.pct || [10, 25, 50, 100];
+  order.map(i => e.qs.find(q => q.id === i)).filter(Boolean).forEach(q => {
+    if (q.type === 'tf') { max += tfp; got += tfp * ([0, ...pct][hits(q, answers[q.id])] || 0) / 100; }
+    else { max += mc; if (answers[q.id] === q.answer) got += mc; }
+  });
+  return Math.round(got / max * 1000) / 100;
+}
 const student = {
   home(_, me) {
     const mine = x => !x.classId || x.classId === me.classId;
@@ -282,14 +310,7 @@ const student = {
     const e = db.exams.find(e => e.id === id), a = db.attempts.find(a => a.exam === id && a.student === me.id);
     need(e && a, 'Chưa bắt đầu làm bài');
     if (!a.done) {
-      // Điểm tính trên các câu có trong đề của học sinh, quy về thang 10
-      let got = 0, max = 0;
-      const p = e.pts || {}, mc = +p.mc > 0 ? +p.mc : 0.25, tfp = +p.tf > 0 ? +p.tf : 1, pct = p.pct || [10, 25, 50, 100];
-      a.order.map(i => e.qs.find(q => q.id === i)).filter(Boolean).forEach(q => {
-        if (q.type === 'tf') { max += tfp; got += tfp * ([0, ...pct][hits(q, answers[q.id])] || 0) / 100; }
-        else { max += mc; if (answers[q.id] === q.answer) got += mc; }
-      });
-      Object.assign(a, { done: Date.now(), answers, away: +away || 0, score: Math.round(got / max * 1000) / 100,
+      Object.assign(a, { done: Date.now(), answers, away: +away || 0, score: grade(e, a.order, answers),
         late: e.minutes > 0 && Date.now() - a.start > (e.minutes * 60 + 60) * 1000 });
       save();
     }
