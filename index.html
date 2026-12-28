@@ -278,13 +278,25 @@ function resultView(e){
       <select class="auto" onchange="so=this.value;draw()">${opts(so,[['sbd','Xếp theo SBD'],['name','Xếp theo tên'],['score','Điểm cao trước']])}</select></div></div>`
       +(groups.map(([c,l])=>`<h2>${esc(c.name)} (${count(st.filter(s=>s.classId===c.id))} đã nộp)</h2><div class="grid cards">${l.map(card).join('')}</div>`).join('')||'<p>Không có học sinh nào.</p>');
   }
-  if(ev===0||ev===2||ev===3) body=`<div class="box bar"><label class="pickcls">Lớp <select onchange="cl=this.value;draw()">${opts(pick||'all',[['all','Tất cả các lớp ('+count(all)+')'],...cs.map(c=>[c.id,c.name+' ('+count(all.filter(s=>s.classId===c.id))+')'])])}</select></label><button class="alt" onclick="exportResult('${e.id}','${pick||''}')">Xuất Excel</button>${ev===0?'<button class="alt" onclick="pickAll()">Chọn tất cả</button><button class="alt" onclick="redoPicked()">Cho làm lại mục đã chọn</button>':''}<button class="alt" onclick="ev=4;draw()">Chấm file scan</button></div>`+body;
+  if(ev===0||ev===2||ev===3) body=`<div class="box bar"><label class="pickcls">Lớp <select onchange="cl=this.value;draw()">${opts(pick||'all',[['all','Tất cả các lớp ('+count(all)+')'],...cs.map(c=>[c.id,c.name+' ('+count(all.filter(s=>s.classId===c.id))+')'])])}</select></label>${[['done','đã nộp'],['not','chưa nộp'],['all','tất cả']].map(([k,t])=>`<button class="alt" onclick="exportResult('${e.id}','${pick||''}','${k}')">Xuất Excel: ${t}</button>`).join('')}${ev===0?'<button class="alt" onclick="pickAll()">Chọn tất cả</button><button class="alt" onclick="redoPicked()">Cho làm lại mục đã chọn</button>':''}<button class="alt" onclick="ev=4;draw()">Chấm file scan</button></div>`+body;
   return `<div class="bar"><button class="alt" onclick="ex='';draw()">Quay lại</button></div><div class="split wideleft compact">${left}<div>${body}</div></div>`;
 }
-function exportResult(id,only){
-  const e=D.exams.find(e=>e.id===id), rows=[['Lớp','SBD','Họ tên','Điểm','Lần thi','Nộp lúc']];
-  D.classes.filter(c=>has(e,c.id)&&(!only||c.id===only)).forEach(c=>sorted(c).filter(s=>e.cfg?.who!=='student'||e.cfg.students.includes(s.id)).forEach(s=>{const a=D.attempts.find(a=>a.exam===id&&a.student===s.id&&a.done);rows.push([c.name,s.sbd||'',s.name,a?a.score:'',a?a.n||1:'',a?when(a.done):''])}));
-  const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet(rows),'Ket qua');XLSX.writeFile(w,'ket-qua-'+e.title.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx');
+function exportResult(id,only,type){
+  const e=D.exams.find(e=>e.id===id), head=['Lớp','SBD','Họ tên','Trạng thái','Điểm','Lần thi','Nộp lúc'], rows=[];
+  if(type==='not') head.push('Số điện thoại','Email');
+  D.classes.filter(c=>has(e,c.id)&&(!only||c.id===only)).forEach(c=>sorted(c).filter(s=>e.cfg?.who!=='student'||e.cfg.students.includes(s.id)).forEach(s=>{
+    const a=D.attempts.find(a=>a.exam===id&&a.student===s.id), done=!!a?.done;
+    if(type!=='all'&&done!==(type==='done')) return;
+    const row=[c.name,s.sbd||'',s.name,done?(a.redo?'Đã nộp (được làm lại)':'Đã nộp'):a?'Đang làm':'Chưa làm',done?a.score:'',done?a.n||1:'',done?when(a.done):''];
+    if(type==='not') row.push(s.phone||'',s.email||'');
+    rows.push(row);
+  }));
+  if(!rows.length) return alert('Không có học sinh nào trong danh sách này.');
+  const label={done:'da-nop',not:'chua-nop',all:'tat-ca'}[type], cls=only?'-'+D.classes.find(c=>c.id===only).name:'';
+  const w=XLSX.utils.book_new(), sh=XLSX.utils.aoa_to_sheet([head,...rows]);
+  sh['!cols']=[10,10,28,22,8,8,22,15,26].map(wch=>({wch}));
+  XLSX.utils.book_append_sheet(w,sh,'Ket qua');
+  XLSX.writeFile(w,'ket-qua-'+label+'-'+(e.title+cls).replace(/[\\/:*?"<>|]/g,'-')+'.xlsx');
 }
 const pickAll=()=>{const l=[...document.querySelectorAll('.tile:not([hidden]) .pick')],on=l.some(x=>!x.checked);l.forEach(x=>x.checked=on)};
 const redoPicked=()=>{const ids=[...document.querySelectorAll('.pick:checked')].map(x=>x.value);if(!ids.length)return alert('Chưa chọn học sinh nào');if(confirm(`Cho ${ids.length} học sinh làm lại?`))run(async()=>{for(const id of ids)await api('redo',{id});await load()})};
