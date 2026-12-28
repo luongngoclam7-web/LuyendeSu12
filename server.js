@@ -376,8 +376,19 @@ function handle(b, ip) {
 
 load().then(() => http.createServer((req, res) => {
   if (req.method !== 'POST') {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/og.png') {
+      try { const img = fs.readFileSync(path.join(__dirname, 'og.png')); res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(img); }
+      catch { res.writeHead(404); return res.end(); }
+    }
+    // Thẻ xem trước khi dán link vào Zalo, Messenger
+    const e = db.exams.find(e => e.id === u.searchParams.get('de'));
+    const text = x => String(x).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+    const host = 'https://' + String(req.headers.host).replace(/[^\w.:-]/g, '');
+    const title = text(e ? e.title : 'ExamPro: luyện thi Lịch sử');
+    const meta = `<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${e ? 'Làm bài trên ExamPro' : 'Vào lớp, làm đề và xem điểm trên ExamPro'}"><meta property="og:image" content="${host}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="${host}${text(u.search ? '/' + u.search : '/')}">`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+    return res.end(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8').replace('</head>', () => meta + '</head>'));
   }
   const chunks = []; let size = 0;
   req.on('data', d => { size += d.length; if (size > 1e6) req.destroy(); else chunks.push(d); });

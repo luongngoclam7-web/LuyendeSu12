@@ -453,7 +453,7 @@ function exportList(){const c=D.classes.find(c=>c.id===open_),w=XLSX.utils.book_
   XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Số báo danh','Họ và tên','Lớp','Số điện thoại','Email'],...sorted(c).map(s=>[s.sbd||'',s.name,c.name,s.phone||'',s.email||''])]),'Hoc sinh');
   XLSX.writeFile(w,'danh-sach-'+c.name.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx')}
 const postNews=()=>run(async()=>{const text=v('news').trim();if(!text)return;await api('classUpdate',{id:open_,post:text});await load()});
-const share=code=>{const u=location.origin+'/?lop='+code;navigator.clipboard.writeText(u).then(()=>alert('Đã chép link vào lớp: '+u),()=>prompt('Link vào lớp',u))};
+const share=code=>{const u=location.origin+'/?lop='+code+(ex?'&de='+ex:'');navigator.clipboard.writeText(u).then(()=>alert('Đã chép link vào lớp: '+u),()=>prompt('Link vào lớp',u))};
 const openClass=id=>{open_=id;tools=false;ct=0;sf=null;draw()};
 const findClass=t=>document.querySelectorAll('[data-c]').forEach(e=>e.hidden=!e.dataset.c.includes(t.toLowerCase()));
 function classAct(id,x){
