@@ -70,8 +70,16 @@ let token=sessionStorage.t, role=sessionStorage.r, tab=0, D, gen=0, clock, away=
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&exam)away++});
 
 async function api(a,data={}){
-  const r=await fetch('/api',{method:'POST',body:JSON.stringify({...data,a,token})});
-  const j=await r.json(); if(!r.ok)throw Error(j.error); return j;
+  // Máy chủ miễn phí có thể đang thức dậy hoặc mạng chập chờn: tự thử lại
+  const again=['join','login','home','data','start','submit','doc','review','liveState'].includes(a)?6:0;
+  for(let i=0;;i++){
+    let r,j;
+    try{r=await fetch('/api',{method:'POST',body:JSON.stringify({...data,a,token})});j=await r.json()}catch(e){
+      if(i<again){await new Promise(ok=>setTimeout(ok,2000+i*2000));continue}
+      throw Error('Chưa kết nối được máy chủ. Hãy kiểm tra mạng, chờ 1 phút rồi thử lại');
+    }
+    if(!r.ok)throw Error(j.error); return j;
+  }
 }
 const run=f=>f().catch(e=>{alert(e.message);if(e.message==='Hãy đăng nhập lại')out()});
 function out(){dr=null;sessionStorage.clear();token=role=null;login()}
@@ -82,7 +90,10 @@ function login(){
   <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp" value="${esc(new URLSearchParams(location.search).get('lop'))}"><input id="name" placeholder="Họ và tên"><input id="sbd" placeholder="Số báo danh"><button onclick="enter('join',{code:v('code'),name:v('name'),sbd:v('sbd')})">Vào lớp</button></div>
   <div class="box"><h2>Giáo viên</h2><input id="pass" type="password" placeholder="Mật khẩu"><button onclick="enter('login',{pass:v('pass')})">Đăng nhập</button></div></div>`;
 }
-const enter=(a,d)=>run(async()=>{const j=await api(a,d);token=sessionStorage.t=j.token;role=sessionStorage.r=j.role;tab=j.role==='teacher'?-1:0;await load()});
+let entering=false;
+const enter=(a,d)=>run(async()=>{
+  if(entering)return;entering=true;const bs=document.querySelectorAll('.login button');bs.forEach(x=>{x.disabled=true;x.dataset.t=x.textContent;x.textContent='Đang vào...'});
+  try{const j=await api(a,d);token=sessionStorage.t=j.token;role=sessionStorage.r=j.role;tab=j.role==='teacher'?-1:0;await load()}finally{entering=false;bs.forEach(x=>{x.disabled=false;x.textContent=x.dataset.t})}});
 const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm','Tài liệu tham khảo'];
 const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live','Tài liệu tham khảo'];
 async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
@@ -395,7 +406,8 @@ function classView(){
   const c=D.classes.find(c=>c.id===open_); if(c)return classDetail(c);
   const years=[...new Set(D.classes.map(yr))].sort().reverse();
   const list=D.classes.filter(c=>!yf||yr(c)===yf).sort((a,b)=>(asc?1:-1)*a.name.localeCompare(b.name,'vi',{numeric:true}));
-  return `<p>${D.classes.length} lớp</p><div class="bar"><input placeholder="Tìm kiếm theo tên lớp" oninput="findClass(this.value)">
+  const errs=(D.fails||[]).length?`<details class="box"><summary>Học sinh đăng nhập lỗi gần đây (${D.fails.length})</summary>${tableHtml(['Lúc','Mã lớp đã gõ','Họ tên đã gõ','SBD đã gõ','Lý do'],D.fails.map(f=>[when(f.at),f.code,f.name,f.sbd,f.msg]))}</details>`:'';
+  return errs+`<p>${D.classes.length} lớp</p><div class="bar"><input placeholder="Tìm kiếm theo tên lớp" oninput="findClass(this.value)">
   <button class="alt" onclick="asc=!asc;draw()">Tên ${asc?'A đến Z':'Z đến A'}</button>
   <select class="auto" onchange="yf=this.value;draw()"><option value="">Tất cả năm học</option>${years.map(y=>`<option ${y===yf?'selected':''}>${esc(y)}</option>`).join('')}</select>
   <button class="alt" onclick="tools=!tools;adding=false;draw()">Nhập từ Excel</button><button onclick="adding=!adding;tools=false;draw()">+ Thêm lớp</button></div>`

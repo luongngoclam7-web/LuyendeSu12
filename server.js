@@ -337,20 +337,33 @@ const student = {
   }
 };
 
+const plain = x => nm(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
+const lastWord = x => plain(nm(x).split(' ').pop());
+const bare = x => String(x || '').replace(/[^0-9a-z]/gi, '').replace(/^0+(?=.)/, '').toLowerCase();
 function handle(b, ip) {
   if (b.a === 'login') {
     guard('gv' + ip, b.pass === PASS, 'Sai mật khẩu');
     const token = uid(); db.sessions[token] = { role: 'teacher' }; save(); return { token, role: 'teacher' };
   }
   if (b.a === 'join') {
-    const c = db.classes.find(c => c.code === String(b.code).trim()); need(c, 'Mã lớp không đúng');
-    const name = nm(b.name), sbd = nm(b.sbd); need(name && sbd, 'Nhập họ tên và số báo danh');
-    const mine = db.students.filter(s => s.classId === c.id), found = mine.filter(s => nm(s.name).toLowerCase() === name.toLowerCase());
-    let s = found.find(s => s.sbd === sbd) || found.find(s => !s.sbd);
-    const taken = mine.some(x => x !== s && x.sbd === sbd);
-    guard(c.id + name.toLowerCase(), !taken && (s || !found.length), 'Số báo danh không đúng');
-    if (!s) { s = { id: uid(), classId: c.id, name, at: Date.now() }; db.students.push(s); }
-    if (!s.sbd) { s.sbd = sbd; save(); }
+    const name = nm(b.name), sbd = nm(b.sbd);
+    const fail = msg => { (db.fails ||= []).unshift({ at: Date.now(), code: String(b.code).slice(0, 12), name, sbd, msg }); db.fails.length = Math.min(db.fails.length, 50); save(); need(false, msg); };
+    const c = db.classes.find(c => c.code === String(b.code).replace(/\D/g, '')); if (!c) fail('Mã lớp không đúng. Mã lớp gồm 6 chữ số');
+    if (!name || !bare(sbd)) fail('Nhập họ tên và số báo danh');
+    const key = 'hs' + c.id + plain(name);
+    guard(key, true);
+    // Số báo danh là chính: bỏ qua khoảng trắng, số 0 ở đầu. Họ tên bỏ qua dấu và chữ hoa
+    const same = x => plain(x.name) === plain(name), num = x => bare(x.sbd) === bare(sbd);
+    const mine = db.students.filter(x => x.classId === c.id), bySbd = mine.filter(num), byName = mine.filter(same);
+    let s = bySbd.find(same) || (bySbd.length === 1 && lastWord(bySbd[0].name) === lastWord(name) ? bySbd[0] : null) || byName.find(x => !x.sbd);
+    if (!s) {
+      const other = db.students.filter(x => same(x) && num(x));
+      if (other.length === 1) s = other[0]; // gõ nhầm mã lớp: vào đúng lớp của mình
+      else if (bySbd.length || byName.length) {
+        try { guard(key, false, bySbd.length ? 'Họ tên không khớp với số báo danh này' : 'Số báo danh không đúng với họ tên này'); } catch (e) { fail(e.message); }
+      } else { s = { id: uid(), classId: c.id, name, sbd, at: Date.now() }; db.students.push(s); }
+    }
+    if (!s.sbd) s.sbd = sbd;
     const token = uid(); db.sessions[token] = { role: 'student', id: s.id }; save(); return { token, role: 'student' };
   }
   const ses = db.sessions[b.token];
