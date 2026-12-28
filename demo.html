@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Chạy thử xuất điểm</title>
+</head>
+<body>
+  <h1>Chạy thử xuất điểm (dữ liệu giả)</h1>
+  <button data-loai="danop">Xuất: Đã nộp</button>
+  <button data-loai="chuanop">Xuất: Chưa nộp</button>
+  <button data-loai="tatca">Xuất: Tất cả</button>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="xuat-diem.js"></script>
+  <script>
+    const students = [
+      { id: 1, name: 'Học sinh A', className: '12A' },
+      { id: 2, name: 'Học sinh B', className: '12A' },
+      { id: 3, name: 'Học sinh C', className: '12A' }
+    ];
+    const submissions = [
+      { studentId: 1, score: 8.5, submittedAt: '2026-12-28T20:00:00+07:00' },
+      { studentId: 2, score: 0, submittedAt: '2026-12-28T20:05:00+07:00' }
+    ];
+    document.querySelectorAll('button[data-loai]').forEach(nut =>
+      nut.addEventListener('click', () =>
+        xuatDiem(nut.dataset.loai, students, submissions)));
+  </script>
+</body>
+</html>
