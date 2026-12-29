@@ -67,7 +67,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const link=s=>esc(s).replace(/https?:\/\/[^\s<]+/g,u=>`<a href="${u}" target="_blank" rel="noopener">${u}</a>`).replace(/\n/g,'<br>');
 document.addEventListener('focusin',e=>{if(e.target.matches('input,textarea')){e.target.setAttribute('autocomplete','off');e.target.spellcheck=false}});
 let token=sessionStorage.t, role=sessionStorage.r, tab=0, D, gen=0, clock, away=0, exam;
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&exam)away++});
+// Đếm số lần thoát màn hình. Không dùng hộp thoại để tránh làm đơ máy
+document.addEventListener('visibilitychange',()=>{
+  if(!exam)return;
+  if(document.hidden){away++;localStorage.setItem(exam.key+'a',away)}
+  else if(exam.watch){const w=document.getElementById('warn');if(w)w.textContent=`Bạn đã thoát màn hình ${away} lần. Bạn vẫn làm bài và nộp bài bình thường.`}
+  api('away',{id:exam.id,n:away}).catch(()=>{});
+});
 
 async function api(a,data={}){
   // Máy chủ miễn phí có thể đang thức dậy hoặc mạng chập chờn: tự thử lại
@@ -87,7 +93,7 @@ function stop(){gen++;clearInterval(clock);exam=null}
 function login(){
   stop();
   $('#root').innerHTML=`<div class="login"><h1>ExamPro</h1>
-  <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp" value="${esc(new URLSearchParams(location.search).get('lop'))}"><input id="name" placeholder="Họ và tên"><input id="sbd" placeholder="Số báo danh"><button onclick="enter('join',{code:v('code'),name:v('name'),sbd:v('sbd')})">Vào lớp</button></div>
+  <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp" value="${esc(location.pathname.match(/^\/de\/\w+-(\d+)$/)?.[1]||new URLSearchParams(location.search).get('lop'))}"><input id="name" placeholder="Họ và tên"><input id="sbd" placeholder="Số báo danh"><button onclick="enter('join',{code:v('code'),name:v('name'),sbd:v('sbd')})">Vào lớp</button></div>
   <div class="box"><h2>Giáo viên</h2><input id="pass" type="password" placeholder="Mật khẩu"><button onclick="enter('login',{pass:v('pass')})">Đăng nhập</button></div></div>`;
 }
 let entering=false;
@@ -269,7 +275,7 @@ function resultView(e){
     if(so==='score')list.sort((a,b)=>score(b)-score(a));
     if(so==='name')list.sort((a,b)=>a.name.split(' ').pop().localeCompare(b.name.split(' ').pop(),'vi'));
     const row=(k,val)=>`<div class="kv"><span>${k}</span><b>${esc(val)}</b></div>`;
-    const card=s=>{const a=at(s);return `<div class="tile" data-k="${esc([s.name,s.sbd,s.phone,s.email].join(' ').toLowerCase())}"><div class="who"><span class="av">${esc(initials(s.name))}</span><div style="flex:1"><b>${esc(s.name)}</b><br>${a?.done?`Điểm: <b class="mark">${a.score}</b> · Lần thi: ${a.n||1}`:a?'Đang làm':'Chưa làm'}</div>${a?`<input type="checkbox" class="pick" aria-label="Chọn" value="${a.id}" style="width:auto;margin:0">`:''}</div>
+    const card=s=>{const a=at(s);return `<div class="tile" data-k="${esc([s.name,s.sbd,s.phone,s.email].join(' ').toLowerCase())}"><div class="who"><span class="av">${esc(initials(s.name))}</span><div style="flex:1"><b>${esc(s.name)}</b><br>${a?.done?`Điểm: <b class="mark">${a.score}</b> · Lần thi: ${a.n||1}`:a?'Đang làm, thoát màn hình '+(a.away||0)+' lần':'Chưa làm'}</div>${a?`<input type="checkbox" class="pick" aria-label="Chọn" value="${a.id}" style="width:auto;margin:0">`:''}</div>
       ${row('Lớp',cname(s))}${row('Số báo danh',s.sbd||'')}${a?.done?row('Thời gian làm bài',a.paper?'Phiếu giấy':spent(a.done-a.start))+row('Thời gian nộp bài',when(a.done))+row('Rời trang',(a.away||0)+' lần'+(a.late?', nộp muộn':''))+row('Nhận xét',a.note||'Chưa có nhận xét'):''}
       ${a?`<div class="acts">${a.done?`<button class="alt" onclick="work('${a.id}')">Xem bài</button>`:''}<button class="alt" onclick="note('${a.id}')">✎ Nhận xét</button><button class="alt" onclick="redo('${a.id}')">Cho làm lại</button><button class="alt warn" onclick="wipe('${a.id}')">Xóa bài</button></div>`:''}</div>`};
     const groups=(pick?cs.filter(c=>c.id===pick):cs).map(c=>[c,list.filter(s=>s.classId===c.id)]).filter(([,l])=>l.length);
@@ -278,25 +284,27 @@ function resultView(e){
       <select class="auto" onchange="so=this.value;draw()">${opts(so,[['sbd','Xếp theo SBD'],['name','Xếp theo tên'],['score','Điểm cao trước']])}</select></div></div>`
       +(groups.map(([c,l])=>`<h2>${esc(c.name)} (${count(st.filter(s=>s.classId===c.id))} đã nộp)</h2><div class="grid cards">${l.map(card).join('')}</div>`).join('')||'<p>Không có học sinh nào.</p>');
   }
-  if(ev===0||ev===2||ev===3) body=`<div class="box bar"><label class="pickcls">Lớp <select onchange="cl=this.value;draw()">${opts(pick||'all',[['all','Tất cả các lớp ('+count(all)+')'],...cs.map(c=>[c.id,c.name+' ('+count(all.filter(s=>s.classId===c.id))+')'])])}</select></label>${[['done','đã nộp'],['not','chưa nộp'],['all','tất cả']].map(([k,t])=>`<button class="alt" onclick="exportResult('${e.id}','${pick||''}','${k}')">Xuất Excel: ${t}</button>`).join('')}${ev===0?'<button class="alt" onclick="pickAll()">Chọn tất cả</button><button class="alt" onclick="redoPicked()">Cho làm lại mục đã chọn</button>':''}<button class="alt" onclick="ev=4;draw()">Chấm file scan</button></div>`+body;
+  if(ev===0||ev===2||ev===3) body=`<div class="box bar"><label class="pickcls">Lớp <select onchange="cl=this.value;draw()">${opts(pick||'all',[['all','Tất cả các lớp ('+count(all)+')'],...cs.map(c=>[c.id,c.name+' ('+count(all.filter(s=>s.classId===c.id))+')'])])}</select></label><button class="alt" onclick="exportResult('${e.id}','${pick||''}','done')">Xuất đã nộp</button><button class="alt" onclick="exportResult('${e.id}','${pick||''}','not')">Xuất chưa nộp</button><button class="alt" onclick="exportResult('${e.id}','${pick||''}','all')">Xuất tất cả</button>${ev===0?'<button class="alt" onclick="pickAll()">Chọn tất cả</button><button class="alt" onclick="redoPicked()">Cho làm lại mục đã chọn</button>':''}<button class="alt" onclick="ev=4;draw()">Chấm file scan</button></div>`+body;
   return `<div class="bar"><button class="alt" onclick="ex='';draw()">Quay lại</button></div><div class="split wideleft compact">${left}<div>${body}</div></div>`;
 }
-function exportResult(id,only,type){
-  const e=D.exams.find(e=>e.id===id), head=['Lớp','SBD','Họ tên','Trạng thái','Điểm','Lần thi','Nộp lúc'], rows=[];
-  if(type==='not') head.push('Số điện thoại','Email');
-  D.classes.filter(c=>has(e,c.id)&&(!only||c.id===only)).forEach(c=>sorted(c).filter(s=>e.cfg?.who!=='student'||e.cfg.students.includes(s.id)).forEach(s=>{
-    const a=D.attempts.find(a=>a.exam===id&&a.student===s.id), done=!!a?.done;
-    if(type!=='all'&&done!==(type==='done')) return;
-    const row=[c.name,s.sbd||'',s.name,done?(a.redo?'Đã nộp (được làm lại)':'Đã nộp'):a?'Đang làm':'Chưa làm',done?a.score:'',done?a.n||1:'',done?when(a.done):''];
-    if(type==='not') row.push(s.phone||'',s.email||'');
-    rows.push(row);
-  }));
-  if(!rows.length) return alert('Không có học sinh nào trong danh sách này.');
-  const label={done:'da-nop',not:'chua-nop',all:'tat-ca'}[type], cls=only?'-'+D.classes.find(c=>c.id===only).name:'';
-  const w=XLSX.utils.book_new(), sh=XLSX.utils.aoa_to_sheet([head,...rows]);
-  sh['!cols']=[10,10,28,22,8,8,22,15,26].map(wch=>({wch}));
-  XLSX.utils.book_append_sheet(w,sh,'Ket qua');
-  XLSX.writeFile(w,'ket-qua-'+label+'-'+(e.title+cls).replace(/[\\/:*?"<>|]/g,'-')+'.xlsx');
+function exportResult(id,only,mode){
+  const e=D.exams.find(e=>e.id===id), w=XLSX.utils.book_new(), used=[];
+  const name={done:'da-nop',not:'chua-nop',all:'tat-ca'}[mode];
+  D.classes.filter(c=>has(e,c.id)&&(!only||c.id===only)).forEach(c=>{
+    const rows=[];
+    sorted(c).filter(s=>e.cfg?.who!=='student'||e.cfg.students.includes(s.id)).forEach(s=>{
+      const a=D.attempts.find(a=>a.exam===id&&a.student===s.id), done=!!a?.done;
+      if(mode!=='all'&&done!==(mode==='done'))return;
+      rows.push([rows.length+1,c.name,s.sbd||'',s.name,s.phone||'',done?'Đã nộp':a?'Đang làm':'Chưa làm',done?a.score:'',done?a.n||1:'',done?when(a.done):'']);
+    });
+    if(!rows.length)return;
+    let sheet=c.name.replace(/[\\/:*?\[\]]/g,'-').slice(0,28);while(used.includes(sheet))sheet+='_';used.push(sheet);
+    const ws=XLSX.utils.aoa_to_sheet([['STT','Lớp','Số báo danh','Họ và tên','Số điện thoại','Trạng thái','Điểm','Lần thi','Thời gian nộp'],...rows]);
+    ws['!cols']=[6,10,14,28,14,11,7,8,22].map(wch=>({wch}));
+    XLSX.utils.book_append_sheet(w,ws,sheet);
+  });
+  if(!used.length)return alert(mode==='done'?'Chưa có học sinh nào nộp bài':mode==='not'?'Tất cả học sinh đã nộp bài':'Chưa có học sinh');
+  XLSX.writeFile(w,name+'-'+e.title.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx');
 }
 const pickAll=()=>{const l=[...document.querySelectorAll('.tile:not([hidden]) .pick')],on=l.some(x=>!x.checked);l.forEach(x=>x.checked=on)};
 const redoPicked=()=>{const ids=[...document.querySelectorAll('.pick:checked')].map(x=>x.value);if(!ids.length)return alert('Chưa chọn học sinh nào');if(confirm(`Cho ${ids.length} học sinh làm lại?`))run(async()=>{for(const id of ids)await api('redo',{id});await load()})};
@@ -465,7 +473,7 @@ function exportList(){const c=D.classes.find(c=>c.id===open_),w=XLSX.utils.book_
   XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet([['Số báo danh','Họ và tên','Lớp','Số điện thoại','Email'],...sorted(c).map(s=>[s.sbd||'',s.name,c.name,s.phone||'',s.email||''])]),'Hoc sinh');
   XLSX.writeFile(w,'danh-sach-'+c.name.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx')}
 const postNews=()=>run(async()=>{const text=v('news').trim();if(!text)return;await api('classUpdate',{id:open_,post:text});await load()});
-const share=code=>{const u=location.origin+'/?lop='+code+(ex?'&de='+ex:'');navigator.clipboard.writeText(u).then(()=>alert('Đã chép link vào lớp: '+u),()=>prompt('Link vào lớp',u))};
+const share=code=>{const u=location.origin+(ex?'/de/'+ex+'-'+code:'/?lop='+code);navigator.clipboard.writeText(u).then(()=>alert('Đã chép link vào lớp: '+u),()=>prompt('Link vào lớp',u))};
 const openClass=id=>{open_=id;tools=false;ct=0;sf=null;draw()};
 const findClass=t=>document.querySelectorAll('[data-c]').forEach(e=>e.hidden=!e.dataset.c.includes(t.toLowerCase()));
 function classAct(id,x){
@@ -617,14 +625,13 @@ const begin=(id,needPw)=>run(async()=>{
   const pw=needPw?prompt('Nhập mật khẩu đề thi')||'':'';
   const e=await api('start',{id,pw}); stop(); exam=e; away=0;
   const key='bai'+e.aid, ans=JSON.parse(localStorage.getItem(key)||'{}'); let sending=false;
-  away=+localStorage.getItem(key+'a')||0;
-  $('#m').innerHTML=`<div class="clock" id="clk">${esc(e.title)}</div>`+e.qs.map((q,n)=>box('Câu '+(n+1),`<p>${esc(q.text)}</p>`+q.options.map(([i,t],p)=>q.type==='tf'
+  e.key=key;away=Math.max(+localStorage.getItem(key+'a')||0,e.away);
+  $('#m').innerHTML=`<div class="clock" id="clk">${esc(e.title)}</div><p class="warn" id="warn"></p>`+e.qs.map((q,n)=>box('Câu '+(n+1),`<p>${esc(q.text)}</p>`+q.options.map(([i,t],p)=>q.type==='tf'
     ?`<div class="opt">${'abcd'[p]}) ${esc(t)}<br>${[1,0].map(x=>`<label><input type="radio" name="${q.id}_${i}" value="${x}" ${ans[q.id]?.[i]===!!x?'checked':''}> ${x?'Đúng':'Sai'}</label> &nbsp; `).join('')}</div>`
     :`<label class="opt"><input type="radio" name="${q.id}" value="${i}" ${ans[q.id]===i?'checked':''}>${'ABCD'[p]}. ${esc(t)}</label>`).join(''))).join('')+'<button id="send">Nộp bài</button>';
   $('#m').onchange=ev=>{if(!exam)return;const[qid,k]=ev.target.name.split('_');if(k===undefined)ans[qid]=+ev.target.value;else(ans[qid]||=[null,null,null,null])[k]=ev.target.value==='1';localStorage.setItem(key,JSON.stringify(ans))};
-  if(e.watch)window.onfocus=()=>{if(exam&&away){localStorage.setItem(key+'a',away);$('#clk').title=away;alert(`Bạn đã rời màn hình ${away} lần. Giáo viên sẽ thấy điều này.`)}};
   const send=async()=>{if(sending)return;sending=true;
-    try{const r=await api('submit',{id,answers:ans,away});stop();window.onfocus=null;localStorage.removeItem(key);localStorage.removeItem(key+'a');$('#m').innerHTML=reviewHtml(r);scrollTo(0,0)}
+    try{const r=await api('submit',{id,answers:ans,away});stop();localStorage.removeItem(key);localStorage.removeItem(key+'a');$('#m').innerHTML=reviewHtml(r);scrollTo(0,0)}
     catch(err){sending=false;$('#clk').textContent='Chưa nộp được, hãy bấm Nộp bài lại. '+err.message}};
   $('#send').onclick=()=>{if(confirm('Nộp bài?'))send()};
   if(e.left!==null){const end=Date.now()+e.left*1000;let tried=0;
