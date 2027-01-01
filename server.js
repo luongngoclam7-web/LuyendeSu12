@@ -61,8 +61,15 @@ function liveView(r, sid) {
 const nm = n => String(n ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').slice(0, 60);
 const hash = (cid, p) => crypto.createHash('sha256').update(cid + p).digest('hex');
 function parseText(text) {
+  const explain = [];
+  text = String(text).normalize('NFC').split(/(?=^\s*Câu\s*\d+\s*[:.])/im).map((block, i) => {
+    const m = block.match(/^\s*(?:Lời giải|Giải thích)\s*[:.]([\s\S]*?)(?=^\s*PHẦN|(?![\s\S]))/im);
+    if (!/^\s*Câu/i.test(block)) return block;
+    explain.push(m ? m[1].trim() : '');
+    return m ? block.replace(m[0], '') : block;
+  }).join('\n');
   return String(text).normalize('NFC').split(/^\s*Câu\s*\d+\s*[:.]/im).map((block, k) => {
-    const tf = k && parseTF(block); if (tf) return { no: k, ...tf };
+    const tf = k && parseTF(block); if (tf) return { no: k, ...tf, explain: explain[k - 1] };
     const options = [], head = []; let answer = -1, marks = 0;
     block.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
       const parts = /^\*?\s*A\s*[.)]/.test(l) ? l.split(/(?:\t|\s{2,})\s*(?=\*?\s*[BCD]\s*[.)])/) : [l];
@@ -72,7 +79,7 @@ function parseText(text) {
         else if (!options.length) head.push(p);
       });
     });
-    return { no: k, text: head.join(' '), options, answer: marks === 1 ? answer : -1 };
+    return { no: k, text: head.join(' '), options, answer: marks === 1 ? answer : -1, explain: explain[k - 1] };
   }).slice(1);
 }
 // Câu Đúng/Sai: các ý a) b) c) d); ý được đánh dấu (hoặc ghi (Đ)) là Đúng
@@ -116,14 +123,14 @@ const teacher = {
     save(); return { added, updated };
   },
   parse({ text, rows }) {
-    const qs = (rows || parseText(text)).map(({ type, text, options, answer, topic }) => ({ type, text, options, answer, topic }));
+    const qs = (rows || parseText(text)).map(({ type, text, options, answer, topic, explain }) => ({ type, text, options, answer, topic, explain }));
     need(qs.length, 'Không tìm thấy câu nào. Mỗi câu phải bắt đầu bằng "Câu 1:"');
     return { qs };
   },
   importQuestions({ text, rows, topic, exam }) {
     const all = rows || parseText(text), bad = [], good = [];
     all.forEach((q, k) => {
-      if (validQ(q)) good.push({ id: uid(), type: q.type, topic: q.topic || topic || 'Chung', text: q.text, options: q.options, answer: q.answer });
+      if (validQ(q)) good.push({ id: uid(), explain: q.explain || undefined, type: q.type, topic: q.topic || topic || 'Chung', text: q.text, options: q.options, answer: q.answer });
       else bad.push(q.no || k + 1);
     });
     need(good.length, 'Không đọc được câu nào. Kiểm tra mẫu file và đáp án đúng');
@@ -189,16 +196,24 @@ const teacher = {
     const a = db.attempts.find(a => a.id === id && a.done), e = a && db.exams.find(e => e.id === a.exam); need(e, 'Chưa có bài làm');
     return result({ ...e, cfg: { showScore: 'done', showKey: 'done' } }, a);
   },
+  tnAdd({ title, rows }) {
+    need(String(title || '').trim(), 'Hãy nhập tên đề');
+    need(rows?.length && rows.every(validQ), 'Đề còn câu thiếu nội dung hoặc đáp án');
+    db.exams.push({ id: uid(), title: nm(title), type: 'exam', tn: true, classId: '', minutes: 50, at: Date.now(),
+      qs: rows.map(q => ({ id: uid(), type: q.type, text: q.text, options: q.options, answer: q.answer, explain: q.explain || undefined })) });
+    save();
+  },
   examSave({ id, title, minutes, closed, classId, more, cfg, pts }) {
     const e = db.exams.find(e => e.id === id); need(e && title && db.classes.some(c => c.id === classId), 'Thiếu tên đề hoặc lớp');
     Object.assign(e, { title, minutes: +minutes || 0, closed: !!closed, classId, more, cfg, pts }); save();
   },
-  examUpdate({ ids, title, folder, closed, minutes }) {
+  examUpdate({ ids, title, folder, closed, minutes, tn }) {
     db.exams.filter(e => ids?.includes(e.id)).forEach(e => {
       if (title) e.title = String(title).slice(0, 150);
       if (folder !== undefined) e.folder = folder;
       if (closed !== undefined) e.closed = !!closed;
       if (+minutes > 0) e.minutes = +minutes;
+      if (tn !== undefined) e.tn = !!tn;
     });
     save();
   },
@@ -372,6 +387,12 @@ function handle(b, ip) {
     if (!s.sbd) s.sbd = sbd;
     const token = uid(); db.sessions[token] = { role: 'student', id: s.id }; save(); return { token, role: 'student' };
   }
+  // Trang Ôn thi tốt nghiệp: công khai, chỉ gồm các đề giáo viên đã đưa lên
+  if (b.a === 'tnList') return db.exams.filter(e => e.tn).map(e => ({ id: e.id, title: e.title, n: e.qs.length }));
+  if (b.a === 'tnExam') {
+    const e = db.exams.find(e => e.tn && e.id === b.id); need(e, 'Đề không còn trên trang ôn thi');
+    return { id: e.id, title: e.title, qs: [...e.qs].sort((x, y) => (x.type === 'tf') - (y.type === 'tf')) };
+  }
   const ses = db.sessions[b.token];
   const me = ses?.role === 'student' && db.students.find(s => s.id === ses.id);
   need(ses && (ses.role === 'teacher' || me), 'Hãy đăng nhập lại');
@@ -384,7 +405,10 @@ load().then(() => http.createServer((req, res) => {
   if (req.method !== 'POST') {
     const u = new URL(req.url, 'http://x');
     if (/^\/(og\.(jpg|png)|anh\/\w+\.jpg)$/.test(u.pathname)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': OG.length }); return res.end(OG); }
-    if (u.pathname === '/on-thi-12') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(path.join(__dirname, 'on-thi-12.html'))); }
+    if (u.pathname === '/tn') {
+      try { const page = fs.readFileSync(path.join(__dirname, 'tn.html')); res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(page); }
+      catch { res.writeHead(404); return res.end('Thiếu file tn.html'); }
+    }
     // Thẻ xem trước khi dán link vào Zalo, Messenger
     const e = db.exams.find(e => e.id === (u.pathname.match(/^\/de\/(\w+)-\d+$/)?.[1] || u.searchParams.get('de')));
     const text = x => String(x).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');

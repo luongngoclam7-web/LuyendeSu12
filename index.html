@@ -92,7 +92,7 @@ function out(){dr=null;sessionStorage.clear();token=role=null;login()}
 function stop(){gen++;clearInterval(clock);exam=null}
 function login(){
   stop();
-  $('#root').innerHTML=`<div class="login"><h1>ExamPro</h1>
+  $('#root').innerHTML=`<div class="login"><h1>ExamPro</h1><p><a href="/tn">🎓 Ôn thi tốt nghiệp 12 (không cần đăng nhập)</a></p>
   <div class="box"><h2>Học sinh vào lớp</h2><input id="code" placeholder="Mã lớp" value="${esc(location.pathname.match(/^\/de\/\w+-(\d+)$/)?.[1]||new URLSearchParams(location.search).get('lop'))}"><input id="name" placeholder="Họ và tên"><input id="sbd" placeholder="Số báo danh"><button onclick="enter('join',{code:v('code'),name:v('name'),sbd:v('sbd')})">Vào lớp</button></div>
   <div class="box"><h2>Giáo viên</h2><input id="pass" type="password" placeholder="Mật khẩu"><button onclick="enter('login',{pass:v('pass')})">Đăng nhập</button></div></div>`;
 }
@@ -100,14 +100,14 @@ let entering=false;
 const enter=(a,d)=>run(async()=>{
   if(entering)return;entering=true;const bs=document.querySelectorAll('.login button');bs.forEach(x=>{x.disabled=true;x.dataset.t=x.textContent;x.textContent='Đang vào...'});
   try{const j=await api(a,d);token=sessionStorage.t=j.token;role=sessionStorage.r=j.role;tab=j.role==='teacher'?-1:0;await load()}finally{entering=false;bs.forEach(x=>{x.disabled=false;x.textContent=x.dataset.t})}});
-const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm','Tài liệu tham khảo'];
+const T=['Quản lý lớp','Đề thi','Bài tập','Khóa học','Ngân hàng câu hỏi','Kho nội dung','Sport Live','Bảng điểm','Tài liệu tham khảo','Ôn thi TN 12'];
 const S=['Đề thi','Bài tập','Khóa học','Kho nội dung','Sport Live','Tài liệu tham khảo'];
 async function load(){stop();D=await api(role==='teacher'?'data':'home');draw()}
 function go(i){tab=i;fd='';mk=false;open_='';adding=tools=false;ex='';src='';bank='';bm=false;cat='';gf='';run(load)}
 function draw(){
   if(dr){$('#root').innerHTML=editor();return}
   const names=role==='teacher'?T:S;
-  $('#root').innerHTML=`<div class="app"><nav><h2>ExamPro</h2>${role==='teacher'?`<button class="${tab<0?'on':''}" onclick="go(-1)">Màn hình chính</button>`:''}${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}<button onclick="out()">Đăng xuất</button></nav><main><h1>${role==='teacher'&&tab===0?'Danh sách lớp':names[tab]||'Màn hình chính'}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
+  $('#root').innerHTML=`<div class="app"><nav><h2>ExamPro</h2>${role==='teacher'?`<button class="${tab<0?'on':''}" onclick="go(-1)">Màn hình chính</button>`:''}${names.map((n,i)=>`<button class="${i===tab?'on':''}" onclick="go(${i})">${n}</button>`).join('')}${role==='teacher'?'':'<button onclick="location.href=\'/tn\'">Ôn thi TN 12</button>'}<button onclick="out()">Đăng xuất</button></nav><main><h1>${role==='teacher'&&tab===0?'Danh sách lớp':names[tab]||'Màn hình chính'}</h1><div id="m">${role==='teacher'?tView():sView()}</div></main></div>`;
 }
 const box=(h,b)=>`<div class="box"><h2>${h}</h2>${b}</div>`;
 const rows=(col,list,f)=>list.map(x=>`<div class="row"><div>${f(x)}</div><button onclick="del('${col}','${x.id}')">Xóa</button></div>`).join('')||'<p>Chưa có mục nào. Hãy thêm ở khung phía trên.</p>';
@@ -259,7 +259,7 @@ function resultView(e){
   const done=st.filter(s=>at(s)?.done), sc=done.map(s=>at(s).score);
   const item=(i,t)=>`<button class="side ${ev===i?'on':''}" onclick="ev=${i};draw()">${t}</button>`;
   const left=`<div class="box"><h2>${esc(e.title)}</h2><p>${day(e.at)}<br>${e.qs.length} câu, ${done.length} lượt nộp</p><hr>
-  ${item(0,'Danh sách đã thi')}${item(1,'Cài đặt')}${item(2,'Thống kê')}${item(3,'Bảng xếp hạng')}${item(4,'Chấm phiếu giấy')}<button class="side warn" onclick="del('exams','${e.id}')">Xóa đề</button><hr>
+  ${item(0,'Danh sách đã thi')}${item(1,'Cài đặt')}${item(2,'Thống kê')}${item(3,'Bảng xếp hạng')}${item(4,'Chấm phiếu giấy')}<button class="side" onclick="upd(['${e.id}'],{tn:${!e.tn}})">${e.tn?'✓ Đang ở trang Ôn thi TN (gỡ xuống)':'Đưa lên trang Ôn thi TN'}</button>${e.tn?'<a href="/tn" target="_blank">Mở trang Ôn thi TN</a>':''}<button class="side warn" onclick="del('exams','${e.id}')">Xóa đề</button><hr>
   <b>Giao cho</b>${cs.map(c=>`<div class="row"><span>${esc(c.name)}</span><span><button class="alt" onclick="share('${c.code}')">Chia sẻ</button> ${cs.length>1?`<button class="alt" onclick="dropClass('${e.id}','${c.id}')">Bỏ</button>`:''}</span></div>`).join('')}<select onchange="act('${e.id}',this.value)"><option value="">+ Giao thêm cho lớp</option>${D.classes.filter(x=>!has(e,x.id)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>`;
   let body;
   if(ev===4) body=scanView(e);
@@ -416,7 +416,7 @@ function act(id,x){
   else if(x)run(async()=>{await api('examClasses',{id,add:x});await load()});
   if(x)setTimeout(draw);
 }
-const ICON=['👥','📁','📝','🎓','🏛️','📚','🏆','📊','📖'];
+const ICON=['👥','📁','📝','🎓','🏛️','📚','🏆','📊','📖','🎓'];
 const home=()=>`<div class="grid">${T.map((n,i)=>`<button class="tile card" onclick="go(${i})"><span>${ICON[i]}</span>${n}</button>`).join('')}</div>`;
 let open_='', adding=false, tools=false, yf='', asc=true;
 const nowYear=()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+' - '+(y+1)};
@@ -513,7 +513,7 @@ const scoreBox=()=>{const p=dr.pts,a=dr.qs.filter(x=>!tf(x)).length,b=dr.qs.filt
   const inp=(label,val,set)=>`<label>${label}<input type="number" min="0" step="0.05" value="${val}" onchange="${set}=+this.value;draw()"></label>`;
   return `<h2>Cài đặt điểm</h2>${inp('Phần I: điểm mỗi câu',p.mc,'dr.pts.mc')}<p>${a} câu = ${r(a*p.mc)} điểm</p>${inp('Phần II: điểm mỗi câu',p.tf,'dr.pts.tf')}<p>${b} câu = ${r(b*p.tf)} điểm</p>
   ${p.pct.map((x,i)=>inp(`Đúng ${i+1} ý (% điểm câu)`,x,`dr.pts.pct[${i}]`)).join('')}<p><b>Tổng: ${total} điểm</b>${total===10?'':'<br><span class="warn">Khác 10: điểm học sinh sẽ được quy về thang 10.</span>'}</p>`};
-const openEditor=(type,qs,title)=>{dr={pts:{mc:0.25,tf:1,pct:[10,25,50,100]},type,qs:qs.sort((a,b)=>(a.type==='tf')-(b.type==='tf')),title};src='';draw();scrollTo(0,0)};
+const openEditor=(type,qs,title)=>{const forTN=tnUp;tnUp=false;dr={tn:forTN,pts:{mc:0.25,tf:1,pct:[10,25,50,100]},type,qs:qs.sort((a,b)=>(a.type==='tf')-(b.type==='tf')),title};src='';draw();scrollTo(0,0)};
 const takeFile=(type,f)=>run(async()=>{if(!f)return;const data=await readQuestions(f);const r=await api('parse',data);openEditor(type,r.qs,f.name.replace(/\.\w+$/,'').replace(/_+/g,' ').normalize('NFC'))});
 const pickFile=(type,accept)=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>takeFile(type,i.files[0]);i.click()};
 const blank=()=>({text:'',options:['','','',''],answer:-1});
@@ -534,20 +534,25 @@ const key=q=>tf(q)?q.answer.map((x,i)=>'abcd'[i]+') '+(x?'Đúng':'Sai')).join('
 const addQ=x=>{dr.qs.push(x);dr.qs.sort((a,b)=>tf(a)-tf(b));dr.info=false;draw();jump(dr.qs.indexOf(x))};
 const tfRows=(x,i)=>x.options.map((o,j)=>`<div class="ans"><b>${'abcd'[j]})</b><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${[true,false].map(t=>`<button class="${x.answer[j]===t?'on':''}" onclick="dr.qs[${i}].answer[${j}]=${t};draw()">${t?'Đúng':'Sai'}</button>`).join('')}</div>`).join('');
 function editor(){
-  const q=dr.qs, head=`<div class="top"><button class="alt" onclick="closeEditor()">Hủy</button><input value="${esc(dr.title)}" placeholder="Tên đề" oninput="dr.title=this.value"><button class="alt" onclick="addQ(blank())">+ Câu 4 đáp án</button><button class="alt" onclick="addQ(blankTF())">+ Câu Đúng/Sai</button><button onclick="if(dr.info){dr.saved=readCfg();dr.title=dr.saved.title;dr.pts=dr.saved.pts}else if(dr.saved){dr.saved.title=dr.title;dr.saved.pts=dr.pts}dr.info=!dr.info;draw();scrollTo(0,0)">${dr.info?'Sửa câu hỏi':'Tiếp tục'}</button></div>`;
+  const q=dr.qs, head=`<div class="top"><button class="alt" onclick="closeEditor()">Hủy</button><input value="${esc(dr.title)}" placeholder="Tên đề" oninput="dr.title=this.value"><button class="alt" onclick="addQ(blank())">+ Câu 4 đáp án</button><button class="alt" onclick="addQ(blankTF())">+ Câu Đúng/Sai</button>${dr.tn?'<button onclick="tnPublish()">Đăng lên Ôn thi TN</button>':''}<button ${dr.tn?'hidden':''} onclick="if(dr.info){dr.saved=readCfg();dr.title=dr.saved.title;dr.pts=dr.saved.pts}else if(dr.saved){dr.saved.title=dr.title;dr.saved.pts=dr.pts}dr.info=!dr.info;draw();scrollTo(0,0)">${dr.info?'Sửa câu hỏi':'Tiếp tục'}</button></div>`;
   if(dr.info)return head+`<div class="editor">${cfgForm(dr.saved||{type:dr.type,title:dr.title,minutes:dr.type==='exam'?50:0,pts:dr.pts})}</div>`;
   const cards=q.map((x,i)=>`<div class="box" id="q${i}"><div class="row0"><h2>Phần ${tf(x)?'II':'I'}, câu ${no(q,i)}</h2><button class="alt" onclick="dr.qs.splice(${i},1);draw()">Xóa câu</button></div>
     <textarea rows="${tf(x)?5:2}" oninput="dr.qs[${i}].text=this.value">${esc(x.text)}</textarea>${tf(x)?tfRows(x,i):`<div class="big opts">${x.options.map((o,j)=>`<div class="ans ${x.answer===j?'right':''}"><button title="Chọn làm đáp án đúng" onclick="dr.qs[${i}].answer=${j};draw()">${'ABCD'[j]}</button><input value="${esc(o)}" oninput="dr.qs[${i}].options[${j}]=this.value">${x.answer===j?'✓':''}</div>`).join('')}</div>
-    ${x.options.length<4?`<button class="alt" onclick="dr.qs[${i}].options.push('');draw()">+ Thêm đáp án</button>`:''}`}${valid(x)?'':'<p class="warn">Câu này còn thiếu nội dung hoặc chưa chọn đáp án đúng.</p>'}</div>`).join('');
+    ${x.options.length<4?`<button class="alt" onclick="dr.qs[${i}].options.push('');draw()">+ Thêm đáp án</button>`:''}`}<textarea rows="2" placeholder="Lời giải (không bắt buộc)" oninput="dr.qs[${i}].explain=this.value">${esc(x.explain)}</textarea>${valid(x)?'':'<p class="warn">Câu này còn thiếu nội dung hoặc chưa chọn đáp án đúng.</p>'}</div>`).join('');
   return head+`<div class="split right editor"><div>${cards}</div><div class="box panel"><h2>Danh sách câu hỏi (${q.length})</h2>${scoreBox()}
     <div class="nums">${q.map((x,i)=>(tf(x)&&no(q,i)===1?'<b class="wide">Phần II</b>':'')+`<button class="${valid(x)?'alt':''}" onclick="dr.info=false;draw();jump(${i})">${no(q,i)}</button>`).join('')}</div></div></div>`;
 }
 const jump=i=>document.getElementById('q'+i)?.scrollIntoView({block:'center'});
 const closeEditor=()=>{if(confirm('Bỏ đề đang soạn?')){dr=null;draw()}};
+let tnUp=false;
+const tnView=()=>box('Đăng đề ôn thi tốt nghiệp',`<p>Chọn file đề giống như khi tạo đề thi. Lời giải viết sau mỗi câu, bắt đầu bằng "Lời giải:". <a href="/tn" target="_blank">Mở trang học sinh</a></p><input type="file" accept=".docx,.pdf,.xlsx,.xls" onchange="tnUp=true;takeFile('exam',this.files[0])"><p class="warn">Đề ở đây ai có link cũng xem được đáp án, đừng đăng đề đang dùng để kiểm tra lấy điểm.</p><select onchange="if(this.value)upd([this.value],{tn:true})"><option value="">+ Lấy đề đã có</option>${D.exams.filter(e=>!e.tn).map(e=>`<option value="${e.id}">${esc(e.title)}</option>`).join('')}</select>`)
+  +box('Đề đang có trên trang',D.exams.filter(e=>e.tn).map(e=>`<div class="row"><b>${esc(e.title)} (${e.qs.length} câu)</b><button class="alt" onclick="upd(['${e.id}'],{tn:false})">Gỡ xuống</button></div>`).join('')||'<p>Chưa có đề.</p>');
+const tnPublish=()=>run(async()=>{await api('tnAdd',{title:dr.title,rows:dr.qs});dr=null;await load();alert('Đã đăng lên trang Ôn thi TN')});
 function tView(){
   if(tab<0)return home();
   if(tab===7)return gradeView();
   if(tab===8)return docsView();
+  if(tab===9)return tnView();
   if(tab===0)return classView();
   if(tab===1||tab===2)return examView(tab===1?'exam':'homework');
   if(tab===5)return storeView();

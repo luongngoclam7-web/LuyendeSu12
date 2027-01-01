@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExamPro: Ôn thi tốt nghiệp Lịch sử 12</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--d:#14524a;--v:#f2c14e;--s:#c0392b;--g:#1b7a4a;--line:#d9e3de}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#f4f8f5,#fbf6ea);min-height:100vh;color:#15302b;font:16px/1.6 'Be Vietnam Pro',sans-serif}
+main{max-width:1050px;margin:auto;padding:16px}button,select{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:9px 16px;background:#fff;color:inherit}
+.main{background:var(--d);color:#fff;border-color:var(--d);font-weight:600}.red{background:var(--s);color:#fff;border:0;width:100%;font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin:12px 0}
+.hero{display:flex;gap:20px;flex-wrap:wrap;justify-content:space-between;align-items:center;background:radial-gradient(circle at 85% 20%,#2a8a78,transparent 55%),var(--d);color:#fff;border-radius:24px;padding:28px;border-bottom:6px solid var(--v)}
+.hero h1{margin:8px 0;font-size:clamp(28px,5vw,46px);font-weight:800;line-height:1.2}.tag{background:var(--v);color:#3a2a00;border-radius:99px;padding:5px 16px;font-weight:800}
+.teacher{display:flex;gap:16px;align-items:center;background:#ffffff1a;border:1px solid #ffffff33;border-radius:18px;padding:16px 20px}
+.av{width:86px;height:86px;border-radius:50%;border:4px solid var(--v);background:#fff;color:var(--d);display:grid;place-items:center;font-size:30px;font-weight:800;flex:none}
+.teacher a{display:inline-block;background:var(--v);color:#3a2a00;border-radius:10px;padding:4px 12px;font-weight:600;text-decoration:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 8px 24px #14524a14}.card{text-align:left;border-top:5px solid var(--d)}.card small{display:block;color:var(--s)}
+.exam{display:grid;grid-template-columns:1fr 310px;gap:16px;align-items:start}
+.part{color:var(--s);font-weight:800;font-size:13px;letter-spacing:1px}.q{font-size:20px;font-weight:600}
+.opt{display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin:10px 0;padding:13px}.opt i{font-style:normal;font-weight:800;color:var(--d);background:#eef4f1;border-radius:9px;padding:2px 11px}
+.sel{border:2px solid var(--d)!important;background:#e4f0ec!important}.good{border:2px solid var(--g)!important;background:#e5f6ec!important}.bad{border:2px solid var(--s)!important;background:#fceceb!important}
+.tf{border-top:1px solid var(--line);padding:10px 0}.tf button{padding:4px 16px;margin:4px 6px 0 0}
+.note{border-radius:14px;padding:14px 18px;margin:12px 0;background:#e5f6ec}.note.no{background:#fceceb}
+.nums{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}.nums button{padding:7px 0;font-weight:600}.nums .cur{outline:3px solid var(--d)}
+.score{font-size:28px;font-weight:800;color:var(--d)}progress{width:100%;accent-color:var(--d)}.clock{background:var(--v);border-radius:10px;padding:6px 14px;font-weight:800}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+@media(max-width:800px){.exam{grid-template-columns:1fr}.teacher{width:100%}}
+</style></head><body><main id="m">Đang tải...</main><canvas id="fx"></canvas>
+<script>
+const $=document.getElementById('m');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const vn=n=>n.toLocaleString('vi-VN');
+let list=[],mode=read('tn-mode','practice'),filter='all',sound=read('tn-sound',true),E,cur,ans,checked,end,timer,done,audio;
+async function api(a,d={}){const r=await fetch('/api',{method:'POST',body:JSON.stringify({a,...d})}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function tone(f,at=0){if(!sound)return;audio||=new AudioContext();const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;o.frequency.value=f;g.gain.setValueAtTime(.09,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.26)}
+function fireworks(){
+  const c=document.getElementById('fx'),g=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
+  const colors=['#f2c14e','#e74c3c','#2ecc71','#3498db','#9b59b6','#ff7f50'];let p=[],f=0;
+  const burst=()=>{const x=c.width*(.15+Math.random()*.7),y=c.height*(.15+Math.random()*.45),col=colors[Math.random()*6|0];for(let i=0;i<70;i++){const a=i/70*6.283,v=2+Math.random()*5;p.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:60,col})}};
+  cancelAnimationFrame(c.raf);
+  (function step(){g.clearRect(0,0,c.width,c.height);if(f<60&&f%12===0)burst();f++;p=p.filter(q=>q.life-->0);p.forEach(q=>{q.x+=q.vx;q.y+=q.vy;q.vy+=.08;q.vx*=.98;g.globalAlpha=q.life/60;g.fillStyle=q.col;g.beginPath();g.arc(q.x,q.y,3.5,0,7);g.fill()});if(p.length||f<60)c.raf=requestAnimationFrame(step);else g.clearRect(0,0,c.width,c.height)})();
+}
+const hero=()=>`<div class="row"><a href="/" style="color:var(--d);font-weight:800;text-decoration:none">ExamPro · Ôn thi tốt nghiệp THPT</a><button onclick="sound=!sound;keep('tn-sound',sound);E?paint():draw()">${sound?'🔊 Âm thanh':'🔇 Đã tắt tiếng'}</button></div>
+<div class="hero"><div><span class="tag">Ôn thi TN THPT 2027</span><h1>Môn Lịch sử 12</h1>${list.length} đề · ${list.reduce((t,x)=>t+x.n,0)} câu hỏi</div><div class="teacher"><div class="av">LL</div><div><h2 style="margin:0">Thầy Lường Văn Lâm</h2><a href="tel:0979297168">Điện thoại/Zalo: 0979297168</a></div></div></div>`;
+async function home(){clearInterval(timer);E=null;try{list=await api('tnList')}catch{$.innerHTML='<div class="box">Chưa tải được. Hãy chờ 1 phút rồi tải lại trang.</div>';return}draw();scrollTo(0,0)}
+function draw(){
+  const s=read('tn-scores',{});
+  $.innerHTML=hero()+`<div class="two">${[['practice','Luyện tập'],['test','Thi thử 50 phút']].map(([k,t])=>`<button class="${mode===k?'main':''}" onclick="mode='${k}';keep('tn-mode',mode);draw()">${t}</button>`).join('')}</div>
+  <p>${mode==='practice'?'Chọn đáp án rồi bấm Kiểm tra. Trả lời đúng sẽ có pháo hoa chúc mừng!':'Làm trọn đề trong 50 phút, nộp bài để biết điểm.'}</p>
+  <div class="row"><div><h2 style="margin:0">Kho đề</h2><b style="color:var(--s)">${list.filter(x=>x.id in s).length} / ${list.length} đã hoàn thành</b></div><select onchange="filter=this.value;draw()">${[['all','Tất cả đề'],['new','Chưa làm'],['done','Đã làm']].map(([k,t])=>`<option value="${k}" ${filter===k?'selected':''}>${t}</option>`).join('')}</select></div>
+  <div class="grid">${list.filter(x=>filter==='all'||(x.id in s)===(filter==='done')).map(x=>`<button class="box card" onclick="openExam('${x.id}')"><b>${esc(x.title)}</b><br>${x.n} câu<small>${x.id in s?'Điểm gần nhất: '+vn(s[x.id]):'Chưa làm'}</small></button>`).join('')||'<p>Chưa có đề.</p>'}</div>`;
+}
+async function openExam(id){
+  try{E=await api('tnExam',{id})}catch(e){return alert(e.message)}
+  ans={};checked={};done=false;cur=0;end=Date.now()+50*60000;paint();scrollTo(0,0);
+  if(mode==='test')timer=setInterval(()=>{const c=document.getElementById('clk');if(c)c.textContent=left();if(Date.now()>=end&&!done)finish()},500);
+}
+const left=()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));return`Còn ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+const isTF=i=>E.qs[i].type==='tf';
+const full=i=>isTF(i)?[0,1,2,3].every(k=>ans[i]?.[k]!==undefined):ans[i]!==undefined;
+const hits=i=>isTF(i)?E.qs[i].answer.filter((x,k)=>ans[i]?.[k]===x).length:+(ans[i]===E.qs[i].answer);
+const pts=i=>isTF(i)?[0,.1,.25,.5,1][hits(i)]:hits(i)*.25;
+const score=()=>{let g=0,m=0;E.qs.forEach((q,i)=>{m+=isTF(i)?1:.25;if(done||checked[i])g+=pts(i)});return Math.round(g/m*1000)/100};
+const no=i=>E.qs.slice(0,i+1).filter(q=>(q.type==='tf')===isTF(i)).length;
+function paint(){
+  const i=cur,q=E.qs[i],show=done||checked[i],total=E.qs.filter((x,k)=>isTF(k)===isTF(i)).length;
+  const body=isTF(i)?q.options.map((o,k)=>`<div class="tf">${'abcd'[k]}) ${esc(o)}<br>${[true,false].map(t=>`<button class="${show&&q.answer[k]===t?'good':ans[i]?.[k]===t?(show?'bad':'sel'):''}" onclick="pick(${k},${t})">${t?'Đúng':'Sai'}</button>`).join('')}</div>`).join('')
+    :q.options.map((o,k)=>`<button class="opt ${show&&k===q.answer?'good':ans[i]===k?(show?'bad':'sel'):''}" onclick="pick(${k})"><i>${'ABCD'[k]}</i>${esc(o)}${show&&k===q.answer?' ✓':''}</button>`).join('');
+  const ok=show&&hits(i)===(isTF(i)?4:1);
+  const note=show?`<div class="note ${ok?'':'no'}"><b>${ok?'🎉 Chính xác! Giỏi lắm!':isTF(i)?`Bạn đúng ${hits(i)}/4 ý`:full(i)?'Chưa đúng, cố lên nhé!':'Bạn chưa trả lời'} +${vn(pts(i))} điểm</b><br><b>Đáp án: ${isTF(i)?q.answer.map((x,k)=>'abcd'[k]+') '+(x?'Đúng':'Sai')).join(', '):'ABCD'[q.answer]}</b>${q.explain?' · '+esc(q.explain):''}</div>`:'';
+  const nums=tf=>`<p>${tf?'Phần II · Đúng / Sai':'Phần I · Chọn một đáp án'}</p><div class="nums">${E.qs.map((x,k)=>isTF(k)===tf?`<button class="${k===i?'cur ':''}${done||checked[k]?(hits(k)===(tf?4:1)?'good':'bad'):full(k)?'sel':''}" onclick="go(${k})">${no(k)}</button>`:'').join('')}</div>`;
+  $.innerHTML=hero()+`<div class="row"><button onclick="back()">‹ Kho đề</button><b>${esc(E.title)}</b><span>${mode==='test'?`<span class="clock" id="clk">${done?'Đã nộp':left()}</span>`:'Luyện tập'}</span></div>
+  <div class="exam" id="ex"><div class="box"><div class="row"><span class="part">${isTF(i)?'PHẦN II • ĐÚNG / SAI':'PHẦN I • CHỌN ĐÁP ÁN'}</span><b>Câu ${no(i)} / ${total}</b></div><p class="q">${esc(q.text)}</p>${body}
+  ${mode==='practice'&&!show?'<button class="main" onclick="check()">✔ Kiểm tra</button>':''}${note}<div class="row"><button onclick="go(${i-1})" ${i?'':'disabled'}>← Trước</button><button class="main" onclick="go(${i+1})" ${i<E.qs.length-1?'':'disabled'}>Tiếp →</button></div></div>
+  <div class="box">${mode==='practice'||done?`<div class="score">${vn(score())} / 10 điểm</div>`:''}Đã trả lời đủ ${E.qs.filter((x,k)=>full(k)).length} / ${E.qs.length} câu<progress max="${E.qs.length}" value="${E.qs.filter((x,k)=>full(k)).length}"></progress>${nums(false)}${E.qs.some((x,k)=>isTF(k))?nums(true):''}
+  <details><summary>Cách tính điểm</summary>Phần I mỗi câu đúng 0,25 điểm. Phần II đúng 1, 2, 3, 4 ý được 0,1; 0,25; 0,5; 1 điểm. Tổng quy về thang 10.</details><br><button class="red" onclick="submit()">${done?'Về kho đề':'Nộp bài'}</button></div></div>`;
+}
+function go(i){if(i<0||i>=E.qs.length)return;cur=i;paint();document.getElementById('ex').scrollIntoView()}
+function pick(k,t){if(done||checked[cur])return;if(t===undefined)ans[cur]=k;else(ans[cur]||=[])[k]=t;const y=scrollY;paint();scrollTo(0,y)}
+function check(){if(!full(cur))return alert(isTF(cur)?'Hãy chọn đủ bốn ý':'Hãy chọn một đáp án');checked[cur]=true;const y=scrollY;paint();scrollTo(0,y);if(hits(cur)===(isTF(cur)?4:1)){fireworks();[523,659,784,1047].forEach((f,k)=>tone(f,k*.12))}else tone(200)}
+function finish(){done=true;clearInterval(timer);const s=read('tn-scores',{});s[E.id]=score();keep('tn-scores',s);paint();if(score()>=8)fireworks();alert('Điểm của bạn: '+vn(score())+' / 10')}
+function submit(){if(done)return home();const n=E.qs.filter((q,i)=>!full(i)).length;if(confirm(n?`Còn ${n} câu chưa làm xong. Vẫn nộp?`:'Nộp bài?'))finish()}
+function back(){if(done||!Object.keys(ans).length||confirm('Thoát khỏi đề đang làm?'))home()}
+home();
+</script></body></html>
