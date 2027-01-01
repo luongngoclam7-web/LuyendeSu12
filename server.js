@@ -384,6 +384,7 @@ load().then(() => http.createServer((req, res) => {
   if (req.method !== 'POST') {
     const u = new URL(req.url, 'http://x');
     if (/^\/(og\.(jpg|png)|anh\/\w+\.jpg)$/.test(u.pathname)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': OG.length }); return res.end(OG); }
+    if (u.pathname === '/on-thi-12') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(fs.readFileSync(path.join(__dirname, 'on-thi-12.html'))); }
     // Thẻ xem trước khi dán link vào Zalo, Messenger
     const e = db.exams.find(e => e.id === (u.pathname.match(/^\/de\/(\w+)-\d+$/)?.[1] || u.searchParams.get('de')));
     const text = x => String(x).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');

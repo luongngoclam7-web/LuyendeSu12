@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ôn thi tốt nghiệp THPT 2027 – Lịch sử 12</title>
+<style>
+:root{color-scheme:light;--bg:#eef6ff;--card:#fff;--ink:#101c3d;--blue:#0a55b8;--line:#d5e3f7;--ok:#dcf7e8;--okt:#0f6b42;--no:#ffe4e8;--not:#a81838}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1426;--card:#15203a;--ink:#e8efff;--blue:#7db4ff;--line:#2b3b5f;--ok:#123c2b;--okt:#8ee6b8;--no:#45202a;--not:#ffb3c0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Noto Sans","Segoe UI",sans-serif}
+main{max-width:1100px;margin:auto;padding:16px}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;cursor:pointer}
+button:focus-visible{outline:3px solid #ffb300}
+.top,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0;font-weight:700}
+.hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px;padding:32px;border-radius:24px;color:#fff;background:linear-gradient(110deg,#0b63e5,#1b9cff 60%,#05bfa6)}
+.hero h1{margin:8px 0;font-size:clamp(32px,6vw,56px);line-height:1.15}
+.tag,.phone{display:inline-block;background:#ffd23f;color:#33230a;border-radius:30px;padding:6px 16px;font-weight:700}
+.gv{background:#0a4ea8;border-radius:20px;padding:20px 28px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:22px;padding:24px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.opt{display:block;width:100%;text-align:left;margin:10px 0}
+.ok{background:var(--ok);color:var(--okt);border-color:currentColor}
+.no{background:var(--no);color:var(--not);border-color:currentColor}
+.note{border-radius:14px;padding:14px;margin:12px 0}
+.nums{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:8px 0 16px}
+.nums button{padding:8px 0}
+.cur{outline:3px solid var(--blue)}
+.ds{border-top:1px solid var(--line);padding:10px 0}
+.submit{width:100%;background:#d91e4a;color:#fff;border:0;font-weight:700}
+.score{font-size:28px;font-weight:700;color:var(--blue)}
+</style></head><body><main>
+<div class="top"><a href="/" style="color:inherit">‹ ExamPro</a><button id="snd">🔊 Âm thanh: bật</button></div>
+<header class="hero">
+ <div><span class="tag">Ôn thi TN THPT 2027</span><h1>Môn Lịch sử 12</h1><div id="stat"></div></div>
+ <div class="gv"><b id="ten"></b><div id="truong"></div><span class="phone" id="dt"></span></div>
+</header>
+<div id="app"></div>
+</main>
+
+<!-- ===== NGÂN HÀNG ĐỀ: thầy cô chỉ cần sửa phần này =====
+# Đề 002        -> bắt đầu đề mới
+1. Câu hỏi      -> câu trắc nghiệm; đáp án đúng có dấu * ở đầu
+GT: lời giải thích
+DS Đoạn tư liệu -> câu Đúng/Sai; + là ý đúng, - là ý sai
+-->
+<script type="text/plain" id="bank">
+# Đề 001
+1. Thế kỉ XIII, quân dân Đại Việt ba lần đánh bại quân xâm lược nào?
+*Mông – Nguyên.
+Tống.
+Minh.
+Thanh.
+GT: Nhà Trần kháng chiến vào các năm 1258, 1285 và 1287–1288.
+2. Tổ chức Liên hợp quốc chính thức thành lập vào năm nào?
+1944.
+*1945.
+1947.
+1949.
+GT: Hiến chương Liên hợp quốc có hiệu lực ngày 24/10/1945.
+3. Hiệp hội các quốc gia Đông Nam Á (ASEAN) được thành lập tại đâu?
+Gia-các-ta.
+Ma-ni-la.
+*Băng Cốc.
+Xin-ga-po.
+GT: Tuyên bố Băng Cốc ngày 8/8/1967.
+4. Chiến thắng nào kết thúc cuộc kháng chiến chống Pháp về quân sự?
+Việt Bắc thu – đông 1947.
+Biên giới thu – đông 1950.
+Hòa Bình 1952.
+*Điện Biên Phủ 1954.
+GT: Chiến dịch toàn thắng ngày 7/5/1954.
+5. Đường lối Đổi mới được đề ra tại Đại hội nào của Đảng Cộng sản Việt Nam?
+Đại hội IV.
+Đại hội V.
+*Đại hội VI.
+Đại hội VII.
+GT: Đại hội VI họp tháng 12/1986.
+DS Ngày 2/9/1945, Chủ tịch Hồ Chí Minh đọc bản Tuyên ngôn Độc lập, khai sinh nước Việt Nam Dân chủ Cộng hòa.
++ Bản Tuyên ngôn được đọc tại Quảng trường Ba Đình.
+- Sự kiện trên mở đầu cuộc Tổng khởi nghĩa tháng Tám.
++ Nước Việt Nam Dân chủ Cộng hòa ra đời sau thắng lợi của Cách mạng tháng Tám.
+- Ngay sau ngày này, Việt Nam đã được Liên hợp quốc kết nạp.
+</script>
+
+<script>
+const GV={ten:"Thầy Lường Văn Lâm",truong:"Trường THCS&THPT Như Thanh",dt:"Điện thoại/zalo: 0979297168"};
+const $=id=>document.getElementById(id);
+for(const k in GV)$(k).textContent=GV[k];
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const DE=[];let q;
+for(let l of $("bank").textContent.split("\n")){
+ l=l.trim();if(!l)continue;
+ const d=DE[DE.length-1];
+ if(l[0]=="#")DE.push({ten:l.slice(1).trim(),mc:[],ds:[]});
+ else if(/^\d+\./.test(l))d.mc.push(q={h:l.replace(/^\d+\.\s*/,""),o:[],a:-1,gt:""});
+ else if(l.startsWith("DS "))d.ds.push(q={h:l.slice(3),y:[]});
+ else if(l.startsWith("GT:"))q.gt=l.slice(3).trim();
+ else if(q.y)q.y.push({t:l.slice(1).trim(),d:l[0]=="+"});
+ else{if(l[0]=="*"){q.a=q.o.length;l=l.slice(1)}q.o.push(l)}
+}
+$("stat").textContent=DE.length+" đề, "+DE.reduce((s,d)=>s+d.mc.length+d.ds.length,0)+" câu hỏi";
+
+let de,all,i,ans,done,sound=true,ac;
+$("snd").onclick=e=>{sound=!sound;e.target.textContent="🔊 Âm thanh: "+(sound?"bật":"tắt")};
+function beep(ok){if(!sound)return;ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?880:220;g.gain.value=.08;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.18)}
+const full=n=>all[n].y?ans[n]&&all[n].y.every((_,k)=>ans[n][k]!==undefined):ans[n]!==undefined;
+function point(n){const c=all[n];if(!full(n))return 0;
+ if(!c.y)return ans[n]==c.a?.25:0;
+ return [0,.1,.25,.5,1][c.y.filter((y,k)=>ans[n][k]===y.d).length]}
+const fmt=x=>x.toFixed(2).replace(".",",");
+
+function home(){$("app").innerHTML=`<h2>Kho đề</h2><div class="list">${DE.map((d,n)=>`<button data-de="${n}"><b>${esc(d.ten)}</b><br>${d.mc.length+d.ds.length} câu</button>`).join("")}</div>`}
+function start(n){de=DE[n];all=[...de.mc,...de.ds];i=0;ans={};done=false;draw()}
+function draw(){
+ const c=all[i],show=full(i)||done;let body;
+ if(!c.y)body=c.o.map((t,k)=>`<button class="opt ${show&&k==c.a?"ok":show&&ans[i]==k?"no":""}" data-a="${k}"><b>${"ABCD"[k]}.</b> ${esc(t)}</button>`).join("")+(show?`<div class="note ${point(i)?"ok":"no"}"><b>${point(i)?"Chính xác! Giỏi lắm! +0,25 điểm":"Chưa đúng. Đáp án "+"ABCD"[c.a]}</b><br>${esc(c.gt)}</div>`:"");
+ else body=c.y.map((y,k)=>{const v=(ans[i]||{})[k];return `<div class="ds"><p><b>${"abcd"[k]})</b> ${esc(y.t)}</p>${[true,false].map(b=>`<button data-y="${k}" data-b="${b?1:0}" class="${show&&y.d===b?"ok":show&&v===b?"no":v===b?"cur":""}">${b?"Đúng":"Sai"}</button>`).join(" ")}</div>`}).join("")+(show?`<div class="note ok">Câu này được ${fmt(point(i))} điểm.</div>`:"");
+ const nums=(from,len)=>`<div class="nums">${Array.from({length:len},(_,k)=>{const n=from+k,s=full(n)||done;return `<button data-go="${n}" class="${s?(point(n)?"ok":"no"):""} ${n==i?"cur":""}">${k+1}</button>`}).join("")}</div>`;
+ const total=all.reduce((s,_,n)=>s+point(n),0),got=all.filter((_,n)=>full(n)).length;
+ $("app").innerHTML=`<div class="bar"><button data-home>‹ Kho đề</button><span>${esc(de.ten)}</span><span>${done?"Đã nộp":"Luyện tập"}</span></div>
+ <div class="grid"><section class="card"><b>${c.y?"Phần II: Đúng / Sai":"Phần I: Chọn đáp án"}, câu ${c.y?i-de.mc.length+1:i+1} / ${c.y?de.ds.length:de.mc.length}</b><h2>${esc(c.h)}</h2>${body}
+ <div class="bar"><button data-go="${Math.max(i-1,0)}">Câu trước</button><button data-go="${Math.min(i+1,all.length-1)}">Câu tiếp</button></div></section>
+ <aside class="card"><div class="score">${fmt(total)} / 10 điểm</div>Đã trả lời đủ ${got} / ${all.length} câu
+ <p>Phần I</p>${nums(0,de.mc.length)}<p>Phần II</p>${nums(de.mc.length,de.ds.length)}
+ <p><small>Phần I mỗi câu 0,25 điểm. Phần II đúng 1, 2, 3, 4 ý được 0,10; 0,25; 0,50; 1,00 điểm.</small></p>
+ <button class="submit" data-nop ${done?"disabled":""}>${done?"Đã nộp bài":"Nộp bài"}</button></aside></div>`;
+}
+$("app").onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.de)return start(+d.de);
+ if("home" in d)return home();
+ if(d.go)i=+d.go;
+ else if("nop" in d)done=true;
+ else if(done||full(i))return;
+ else if(d.a){ans[i]=+d.a;beep(point(i))}
+ else if(d.y){(ans[i]=ans[i]||{})[d.y]=d.b=="1";if(full(i))beep(point(i))}
+ draw()};
+home();
+</script>
+</body></html>
