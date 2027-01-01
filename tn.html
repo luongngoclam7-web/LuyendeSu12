@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ExamPro: Ôn thi tốt nghiệp Lịch sử 12</title>
+<title>ExamPro: Ôn thi tốt nghiệp THPT 2027</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--d:#14524a;--v:#f2c14e;--s:#c0392b;--g:#1b7a4a;--line:#d9e3de}
@@ -42,8 +42,8 @@ function fireworks(){
   cancelAnimationFrame(c.raf);
   (function step(){g.clearRect(0,0,c.width,c.height);if(f<60&&f%12===0)burst();f++;p=p.filter(q=>q.life-->0);p.forEach(q=>{q.x+=q.vx;q.y+=q.vy;q.vy+=.08;q.vx*=.98;g.globalAlpha=q.life/60;g.fillStyle=q.col;g.beginPath();g.arc(q.x,q.y,3.5,0,7);g.fill()});if(p.length||f<60)c.raf=requestAnimationFrame(step);else g.clearRect(0,0,c.width,c.height)})();
 }
-const hero=()=>`<div class="row"><a href="/" style="color:var(--d);font-weight:800;text-decoration:none">ExamPro · Ôn thi tốt nghiệp THPT</a><button onclick="sound=!sound;keep('tn-sound',sound);E?paint():draw()">${sound?'🔊 Âm thanh':'🔇 Đã tắt tiếng'}</button></div>
-<div class="hero"><div><span class="tag">Ôn thi TN THPT 2027</span><h1>Môn Lịch sử 12</h1>${list.length} đề · ${list.reduce((t,x)=>t+x.n,0)} câu hỏi</div><div class="teacher"><div class="av">LL</div><div><h2 style="margin:0">Thầy Lường Văn Lâm</h2><a href="tel:0979297168">Điện thoại/Zalo: 0979297168</a></div></div></div>`;
+const hero=()=>`<div class="row"><a href="/" style="color:var(--d);font-weight:800;text-decoration:none">ExamPro · Ôn thi tốt nghiệp THPT 2027</a><button onclick="sound=!sound;keep('tn-sound',sound);E?paint():draw()">${sound?'🔊 Âm thanh':'🔇 Đã tắt tiếng'}</button></div>
+<div class="hero"><div><span class="tag">Ôn thi tốt nghiệp THPT 2027</span><h1>Môn Lịch sử 12</h1>${list.length} đề · ${list.reduce((t,x)=>t+x.n,0)} câu hỏi</div><div class="teacher"><div class="av">LL</div><div><h2 style="margin:0">Thầy Lường Văn Lâm</h2><a href="tel:0979297168">Điện thoại/Zalo: 0979297168</a></div></div></div>`;
 async function home(){clearInterval(timer);E=null;try{list=await api('tnList')}catch{$.innerHTML='<div class="box">Chưa tải được. Hãy chờ 1 phút rồi tải lại trang.</div>';return}draw();scrollTo(0,0)}
 function draw(){
   const s=read('tn-scores',{});
@@ -69,7 +69,7 @@ function paint(){
   const body=isTF(i)?q.options.map((o,k)=>`<div class="tf">${'abcd'[k]}) ${esc(o)}<br>${[true,false].map(t=>`<button class="${show&&q.answer[k]===t?'good':ans[i]?.[k]===t?(show?'bad':'sel'):''}" onclick="pick(${k},${t})">${t?'Đúng':'Sai'}</button>`).join('')}</div>`).join('')
     :q.options.map((o,k)=>`<button class="opt ${show&&k===q.answer?'good':ans[i]===k?(show?'bad':'sel'):''}" onclick="pick(${k})"><i>${'ABCD'[k]}</i>${esc(o)}${show&&k===q.answer?' ✓':''}</button>`).join('');
   const ok=show&&hits(i)===(isTF(i)?4:1);
-  const note=show?`<div class="note ${ok?'':'no'}"><b>${ok?'🎉 Chính xác! Giỏi lắm!':isTF(i)?`Bạn đúng ${hits(i)}/4 ý`:full(i)?'Chưa đúng, cố lên nhé!':'Bạn chưa trả lời'} +${vn(pts(i))} điểm</b><br><b>Đáp án: ${isTF(i)?q.answer.map((x,k)=>'abcd'[k]+') '+(x?'Đúng':'Sai')).join(', '):'ABCD'[q.answer]}</b>${q.explain?' · '+esc(q.explain):''}</div>`:'';
+  const note=show?`<div class="note ${ok?'':'no'}"><b>${ok?'🎉 Chính xác, các em đã nắm chắc kiến thức.':isTF(i)?`Bạn đúng ${hits(i)}/4 ý`:full(i)?'Chưa đúng, cố lên nhé!':'Bạn chưa trả lời'} +${vn(pts(i))} điểm</b><br><b>Đáp án: ${isTF(i)?q.answer.map((x,k)=>'abcd'[k]+') '+(x?'Đúng':'Sai')).join(', '):'ABCD'[q.answer]}</b>${q.explain?' · '+esc(q.explain):''}</div>`:'';
   const nums=tf=>`<p>${tf?'Phần II · Đúng / Sai':'Phần I · Chọn một đáp án'}</p><div class="nums">${E.qs.map((x,k)=>isTF(k)===tf?`<button class="${k===i?'cur ':''}${done||checked[k]?(hits(k)===(tf?4:1)?'good':'bad'):full(k)?'sel':''}" onclick="go(${k})">${no(k)}</button>`:'').join('')}</div>`;
   $.innerHTML=hero()+`<div class="row"><button onclick="back()">‹ Kho đề</button><b>${esc(E.title)}</b><span>${mode==='test'?`<span class="clock" id="clk">${done?'Đã nộp':left()}</span>`:'Luyện tập'}</span></div>
   <div class="exam" id="ex"><div class="box"><div class="row"><span class="part">${isTF(i)?'PHẦN II • ĐÚNG / SAI':'PHẦN I • CHỌN ĐÁP ÁN'}</span><b>Câu ${no(i)} / ${total}</b></div><p class="q">${esc(q.text)}</p>${body}
