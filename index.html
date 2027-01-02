@@ -54,6 +54,13 @@ tr[hidden]{display:none}.nowrap{white-space:nowrap}td input[type=checkbox],th in
 .compact .grid.cards{grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:10px}.compact .av{width:32px;height:32px;font-size:12px}
 .compact .kv{font-size:12px;margin-top:3px}.compact .mark{font-size:15px}.compact .acts{flex-wrap:wrap;gap:5px;margin-top:8px}.compact .acts button{font-size:12px;padding:4px 8px}
 @media(max-width:700px){.compact.split.wideleft{grid-template-columns:1fr}}
+.kpi{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.kpi .tile b{display:block;font-size:24px}.kpi .tile small{opacity:.7}
+.chart{display:grid;grid-template-columns:3fr 2fr;gap:20px}.cols{display:flex;align-items:flex-end;gap:6px;border-bottom:1px solid var(--line)}.cols div{flex:1;display:flex;flex-direction:column;align-items:center}.cols i{width:100%;background:var(--dong);border-radius:6px 6px 0 0}
+.hbar{display:flex;gap:8px;align-items:center}.hbar span{width:32px}.hbar progress{flex:1;accent-color:var(--dong)}.scroll{overflow-x:auto}.scroll td,.scroll th{white-space:nowrap;border:1px solid var(--line)}
+.rank{display:grid;grid-template-columns:1fr 1fr;gap:12px}.podium{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;text-align:center;color:#fff;border-radius:14px;padding:20px 12px 0;min-height:360px;background:radial-gradient(circle at 50% 15%,#d3a64a55,transparent 45%),#17302f}
+.podium>div{display:flex;flex-direction:column;align-items:center;gap:4px}.podium .av{width:60px;height:60px;border:3px solid var(--vang)}.crown{font-size:28px}.step{width:100%;background:#ffffff22;border-top:5px solid #cfd6d4;border-radius:12px 12px 0 0;font-size:28px;font-weight:700;height:100px}.p1 .step{height:145px;border-color:var(--vang)}.p3 .step{height:75px;border-color:#d08a4e}
+.list{max-height:520px;overflow:auto}.grow{flex:1}.right{text-align:right}.no{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none}.n1{background:#f6d77a}.n2{background:#dfe4e8}.n3{background:#f0c29a}
+@media(max-width:900px){.chart,.rank{grid-template-columns:1fr}}
 .login{max-width:380px;margin:6vh auto;padding:16px}
 @media(max-width:700px){.app{display:block}nav{width:auto;display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{width:auto;white-space:nowrap}main{padding:14px}.big{grid-template-columns:1fr}}
 </style></head><body><div id="root"></div>
@@ -264,11 +271,8 @@ function resultView(e){
   let body;
   if(ev===4) body=scanView(e);
   else if(ev===1) body=cfgForm(e);
-  else if(ev===2){
-    const band=(a,b)=>sc.filter(x=>x>=a&&x<b).length;
-    body=box('Thống kê điểm',`<p>Điểm trung bình ${avg(sc)||'–'}, cao nhất ${sc.length?Math.max(...sc):'–'}, thấp nhất ${sc.length?Math.min(...sc):'–'}</p>`+tableHtml(['Dưới 5','5 đến dưới 6,5','6,5 đến dưới 8','Từ 8'],[[band(0,5),band(5,6.5),band(6.5,8),band(8,11)]]))
-    +box('Tỉ lệ đúng từng câu',tableHtml(['Câu','Nội dung','Tỉ lệ đúng'],e.qs.map((q,i)=>{const seen=done.filter(s=>at(s).order?.includes(q.id));const ok=seen.filter(s=>{const a=at(s).answers?.[q.id];return q.type==='tf'?q.answer.every((x,k)=>a?.[k]===x):a===q.answer}).length;return[i+1,q.text.slice(0,80),seen.length?Math.round(ok/seen.length*100)+'%':'–']})));
-  } else if(ev===3) body=box('Bảng xếp hạng',tableHtml(['Hạng','Họ tên','Lớp','Điểm','Thời gian làm'],done.map(s=>[s,at(s)]).sort((a,b)=>b[1].score-a[1].score||(a[1].done-a[1].start)-(b[1].done-b[1].start)).map(([s,a],i)=>[i+1,s.name,cname(s),a.score,spent(a.done-a.start)])));
+  else if(ev===2) body=statView(e);
+  else if(ev===3) body=rankView(st,e);
   else {
     const score=x=>at(x)?.done?at(x).score:-1;
     const list=st.filter(s=>fl==='all'||!!at(s)?.done===(fl==='done'));
@@ -284,7 +288,7 @@ function resultView(e){
       <select class="auto" onchange="so=this.value;draw()">${opts(so,[['sbd','Xếp theo SBD'],['name','Xếp theo tên'],['score','Điểm cao trước']])}</select></div></div>`
       +(groups.map(([c,l])=>`<h2>${esc(c.name)} (${count(st.filter(s=>s.classId===c.id))} đã nộp)</h2><div class="grid cards">${l.map(card).join('')}</div>`).join('')||'<p>Không có học sinh nào.</p>');
   }
-  if(ev===0||ev===2||ev===3) body=`<div class="box bar"><label class="pickcls">Lớp <select onchange="cl=this.value;draw()">${opts(pick||'all',[['all','Tất cả các lớp ('+count(all)+')'],...cs.map(c=>[c.id,c.name+' ('+count(all.filter(s=>s.classId===c.id))+')'])])}</select></label><button class="alt" onclick="exportResult('${e.id}','${pick||''}','done')">Xuất đã nộp</button><button class="alt" onclick="exportResult('${e.id}','${pick||''}','not')">Xuất chưa nộp</button><button class="alt" onclick="exportResult('${e.id}','${pick||''}','all')">Xuất tất cả</button>${ev===0?'<button class="alt" onclick="pickAll()">Chọn tất cả</button><button class="alt" onclick="redoPicked()">Cho làm lại mục đã chọn</button>':''}<button class="alt" onclick="ev=4;draw()">Chấm file scan</button></div>`+body;
+  if(ev===0||ev===3) body=`<div class="box bar"><label class="pickcls">Lớp <select onchange="cl=this.value;draw()">${opts(pick||'all',[['all','Tất cả các lớp ('+count(all)+')'],...cs.map(c=>[c.id,c.name+' ('+count(all.filter(s=>s.classId===c.id))+')'])])}</select></label><button class="alt" onclick="exportResult('${e.id}','${pick||''}','done')">Xuất đã nộp</button><button class="alt" onclick="exportResult('${e.id}','${pick||''}','not')">Xuất chưa nộp</button><button class="alt" onclick="exportResult('${e.id}','${pick||''}','all')">Xuất tất cả</button>${ev===0?'<button class="alt" onclick="pickAll()">Chọn tất cả</button><button class="alt" onclick="redoPicked()">Cho làm lại mục đã chọn</button>':''}<button class="alt" onclick="ev=4;draw()">Chấm file scan</button></div>`+body;
   return `<div class="bar"><button class="alt" onclick="ex='';draw()">Quay lại</button></div><div class="split wideleft compact">${left}<div>${body}</div></div>`;
 }
 function exportResult(id,only,mode){
@@ -388,6 +392,56 @@ const scanFiles=(id,files)=>run(async()=>{
 const scanView=e=>box('Chấm phiếu giấy',`<p>1. <button class="alt" onclick="printSheet('${e.id}')">Tải phiếu trả lời</button> <button class="alt" onclick="printExam('${e.id}')">In đề giấy</button></p><p>2. In phiếu đúng khổ A4, học sinh tô, rồi chụp thẳng từng tờ.</p><p>3. Chọn ảnh các phiếu:</p><input type="file" accept="image/*" multiple onchange="scanFiles('${e.id}',[...this.files])">`)
   +scans.map((s,i)=>box(esc(s.file),`<a href="${s.url}" target="_blank">Xem ảnh</a>`+(s.error?`<p class="warn">${esc(s.error)}</p>`:`<label>Số báo danh<input value="${s.sbd}" oninput="scans[${i}].sbd=this.value"></label><label>Phần I (dấu - là bỏ trống hoặc tô hai ô)<input value="${s.mc}" oninput="scans[${i}].mc=this.value"></label><label>Phần II<input value="${s.tf}" oninput="scans[${i}].tf=this.value"></label>${s.done?`<p><b>${esc(s.done)}</b></p>`:`<button onclick="savePaper('${e.id}',${i})">Lưu điểm</button>`}`))).join('');
 const savePaper=(id,i)=>run(async()=>{const s=scans[i];const r=await api('paper',{id,sbd:s.sbd,mc:s.mc,tf:s.tf});s.done=`Đã lưu: ${r.name}, ${r.score} điểm`;D=await api('data');draw()});
+let qc='';
+const spentOf=a=>a.paper?'Phiếu giấy':spent(a.done-a.start);
+function statData(e){
+  const cls=D.classes.filter(c=>has(e,c.id)).map(c=>{
+    const st=sorted(c).filter(s=>e.cfg?.who!=='student'||e.cfg.students.includes(s.id));
+    const done=st.map(s=>[s,D.attempts.find(a=>a.exam===e.id&&a.student===s.id&&a.done)]).filter(x=>x[1]);
+    return{c,st,done}});
+  return{cls,done:cls.flatMap(x=>x.done),total:cls.reduce((t,x)=>t+x.st.length,0)};
+}
+const bins=l=>l.reduce((b,[,a])=>(b[Math.min(9,Math.floor(a.score))]++,b),Array(10).fill(0));
+const BIN=['<1','<2','<3','<4','<5','<6','<7','<8','<9','≤10'];
+const pct=(n,t)=>t?Math.round(n/t*10000)/100:0;
+const classRows=d=>[...d.cls.map(x=>[x.c.name,x.st.length,x.done]),['Tổng',d.total,d.done]].map(([name,reg,l])=>{const ok=l.filter(([,a])=>a.score>=5).length;return[name,reg,l.length,...bins(l).flatMap(n=>[n,pct(n,l.length)]),ok,pct(ok,l.length)]});
+const CHEAD=['Lớp','Đăng ký','Dự thi',...BIN.flatMap(b=>[b,'%']),'≥5','%'];
+function qRows(e,l){return e.qs.map((q,i)=>{
+  const seen=l.filter(([,a])=>a.order?.includes(q.id)), tfq=q.type==='tf';
+  const answered=seen.filter(([,a])=>{const x=a.answers?.[q.id];return tfq?x?.some(y=>y!=null):x!==undefined});
+  const right=answered.filter(([,a])=>tfq?q.answer.every((v,k)=>a.answers[q.id][k]===v):a.answers[q.id]===q.answer).length;
+  const parts=tfq?q.answer.map((v,k)=>{const ok=seen.filter(([,a])=>a.answers?.[q.id]?.[k]===v).length;return`${'abcd'[k]}: đúng ${ok}, sai ${seen.length-ok}`}).join('; '):'';
+  return{q,i,row:[i+1,seen.length,answered.length,seen.length-answered.length,right,answered.length-right,parts||'–',pct(answered.length-right,seen.length)+'%'],wrong:answered.length-right};
+})}
+const QHEAD=['Câu','Dự thi','Đã làm','Chưa làm','Đúng','Sai','Từng ý (Đúng/Sai)','Tỉ lệ sai'];
+const qFull=q=>`<details><summary>Xem câu hỏi</summary><p>${esc(q.text)}<br>${q.options.map((o,k)=>esc((q.type==='tf'?'abcd'[k]+') ':'ABCD'[k]+'. ')+o)+((q.type==='tf'?q.answer[k]:q.answer===k)?' ✓':'')).join('<br>')}</p></details>`;
+function statView(e){
+  const d=statData(e), cur=d.cls.find(x=>x.c.id===qc)||d.cls[0], n=d.done.length, b=bins(d.done), top=Math.max(1,...b);
+  const turns=d.done.reduce((t,[,a])=>t+(a.n||1),0);
+  const cards=[['👥',d.total,'Số người đăng ký thi'],['✅',turns,`Tổng lượt làm (${pct(n,d.total)}% đã thi)`],['⏳',d.total-n,'Chưa thi và đang thi'],['📉',b[0],'Số thí sinh điểm < 1'],['📈',d.done.filter(([,a])=>a.score>=5).length,'Số thí sinh điểm ≥ 5']];
+  const tabs=`<div class="bar">${d.cls.map(x=>`<button class="${x===cur?'':'alt'}" onclick="qc='${x.c.id}';draw()">${esc(x.c.name)}</button>`).join('')}</div>`;
+  const rows=cur?qRows(e,cur.done):[], worst=qRows(e,d.done).filter(x=>x.wrong).sort((a,b)=>b.wrong-a.wrong).slice(0,10);
+  return `<div class="row0"><h2>Thống kê</h2><button onclick="exportStats('${e.id}')">Xuất Excel</button></div>
+  <div class="grid kpi">${cards.map(([i,v,t])=>`<div class="tile"><span>${i}</span><b>${v}</b><small>${t}</small></div>`).join('')}</div>`
+  +box('Phổ điểm',`<div class="chart"><div class="cols">${b.map((v,i)=>`<div title="${BIN[i]}: ${v}"><small>${v}</small><i style="height:${v/top*150}px"></i><small>${BIN[i]}</small></div>`).join('')}</div><div>${b.map((v,i)=>`<div class="hbar"><span>${BIN[i]}</span><progress max="${top}" value="${v}"></progress><b>${v}</b></div>`).join('')}</div></div>`)
+  +box('Thống kê theo lớp',`<div class="scroll">${tableHtml(CHEAD,classRows(d))}</div>`)
+  +box('Bảng thống kê tỷ lệ đúng sai',tabs+`<div class="scroll"><table><tr>${QHEAD.map(h=>`<th>${h}`).join('')}<th></tr>${rows.map(x=>`<tr>${x.row.map(v=>`<td>${esc(v)}`).join('')}<td>${qFull(x.q)}</tr>`).join('')}</table></div>`)
+  +box('Danh sách câu hỏi hay trả lời sai',worst.length?`<table><tr><th>STT<th>Câu<th>Nội dung<th>Số HS làm sai</tr>${worst.map((x,k)=>`<tr><td>${k+1}<td>Câu ${x.i+1}<td>${qFull(x.q)}<td><b>${x.wrong}</b></tr>`).join('')}</table>`:'<p>Chưa có câu nào bị làm sai.</p>')
+  +box('Bảng điểm',tabs+(cur?tableHtml(['STT','SBD','Họ tên','Điểm','Thời gian làm','Nộp lúc'],cur.done.map(([s,a],k)=>[k+1,s.sbd||'',s.name,a.score,spentOf(a),when(a.done)])):''));
+}
+function exportStats(id){
+  const e=D.exams.find(e=>e.id===id), d=statData(e), w=XLSX.utils.book_new(), add=(n,r)=>XLSX.utils.book_append_sheet(w,XLSX.utils.aoa_to_sheet(r),n);
+  add('Theo lop',[CHEAD,...classRows(d)]);
+  add('Dung sai',[['Lớp',...QHEAD],...d.cls.flatMap(x=>qRows(e,x.done).map(r=>[x.c.name,...r.row]))]);
+  add('Bang diem',[['Lớp','SBD','Họ tên','Điểm'],...d.cls.flatMap(x=>x.done.map(([s,a])=>[x.c.name,s.sbd||'',s.name,a.score]))]);
+  XLSX.writeFile(w,'thong-ke-'+e.title.replace(/[\\/:*?"<>|]/g,'-')+'.xlsx');
+}
+function rankView(st,e){
+  const l=st.map(s=>[s,D.attempts.find(a=>a.exam===e.id&&a.student===s.id&&a.done)]).filter(x=>x[1]).sort((a,b)=>b[1].score-a[1].score||(a[1].done-a[1].start)-(b[1].done-b[1].start));
+  if(!l.length)return box('Bảng xếp hạng','<p>Chưa có học sinh nào nộp bài.</p>');
+  const step=i=>l[i]?`<div class="p${i+1}">${i?'':'<span class="crown">👑</span>'}<span class="av">${esc(initials(l[i][0].name))}</span><b>${esc(l[i][0].name)}</b><small>${l[i][1].score} điểm</small><div class="step">${i+1}</div></div>`:'<div></div>';
+  return `<div class="rank"><div class="podium">${step(1)}${step(0)}${step(2)}</div><div class="box list">${l.map(([s,a],i)=>`<div class="row"><span class="no n${i+1}">${i+1}</span><span class="av">${esc(initials(s.name))}</span><b class="grow">${esc(s.name)}</b><span class="right"><b>${a.score} điểm</b><br><small>${spentOf(a)}</small></span></div>`).join('')}</div></div>`;
+}
 function examView(type){
   const open=D.exams.find(e=>e.id===ex&&e.type===type); if(open)return resultView(open);
   const all=D.exams.filter(e=>e.type===type), folders=(D.folders||[]).filter(f=>f.type===type), cur=folders.find(f=>f.id===fd);
