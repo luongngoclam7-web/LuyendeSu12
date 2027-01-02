@@ -176,6 +176,7 @@ const teacher = {
   redo({ id }) {
     const a = db.attempts.find(a => a.id === id); need(a, 'Không tìm thấy bài làm');
     // giữ lại số lần đã thi
+    db.retakes = (db.retakes || []).filter(x => !(x.exam === a.exam && x.student === a.student));
     a.redo = true; save();
   },
   paper({ id, sbd, mc, tf }) {
@@ -188,6 +189,7 @@ const teacher = {
     e.qs.filter(q => q.type === 'tf').forEach((q, i) => answers[q.id] = [0, 1, 2, 3].map(j => ({ 'Đ': true, S: false })[parts[i * 4 + j]] ?? null));
     const me = list[0], old = db.attempts.find(a => a.exam === id && a.student === me.id), now = Date.now();
     const order = e.qs.map(q => q.id), score = grade(e, order, answers);
+    db.retakes = (db.retakes || []).filter(x => !(x.exam === id && x.student === me.id));
     db.attempts = db.attempts.filter(a => a !== old);
     db.attempts.push({ id: uid(), n: old?.n || 1, exam: id, student: me.id, order, opts: {}, answers, score, start: now, done: now, paper: true, note: old?.note });
     save(); return { name: me.name, score };
@@ -227,6 +229,8 @@ const teacher = {
   },
   del({ col, id }) {
     need(COLS.includes(col), 'Mục không hợp lệ');
+    const gone = col === 'attempts' && db.attempts.find(x => x.id === id);
+    if (gone) db.retakes = (db.retakes || []).filter(x => !(x.exam === gone.exam && x.student === gone.student));
     if (col === 'classes') db.students = db.students.filter(s => s.classId !== id);
     if (col === 'folders') db.exams.forEach(e => { if (e.folder === id) e.folder = ''; });
     db[col] = db[col].filter(x => x.id !== id); save();
@@ -292,16 +296,15 @@ const student = {
   start({ id, pw }, me) {
     const e = db.exams.find(e => e.id === id && canSee(e, me)); need(e, 'Không tìm thấy đề');
     const c = conf(e), now = Date.now();
-    let a = db.attempts.find(a => a.exam === id && a.student === me.id);
+    db.retakes ||= [];
+    const mine = x => x.exam === id && x.student === me.id;
+    const old = db.attempts.find(mine), over = !!old && !!(old.done || old.redo);
+    let a = over ? db.retakes.find(mine) : old;
     need(!e.closed || (a && !a.done), 'Đề đã đóng');
     need(!c.open || now >= c.open, 'Chưa đến giờ làm bài');
     need(!c.close || now <= c.close, 'Đã hết thời gian giao đề');
-    let n = a?.n || 1;
-    if (a && (a.done || a.redo)) {
-      need(a.redo || !c.tries || n < c.tries, 'Bạn đã hết lượt làm đề này');
-      need(!c.password || pw === c.password, 'Sai mật khẩu đề thi');
-      db.attempts = db.attempts.filter(x => x !== a); a = null; n++;
-    }
+    let n = old?.n || 1;
+    if (!a && over) { need(old.redo || !c.tries || n < c.tries, 'Bạn đã hết lượt làm đề này'); n++; }
     if (!a) {
       need(!c.password || pw === c.password, 'Sai mật khẩu đề thi');
       const order = [false, true].flatMap(tf => {
@@ -312,7 +315,7 @@ const student = {
       });
       const opts = {};
       if (c.shufA) e.qs.forEach(q => opts[q.id] = shuffle(q.options.map((_, i) => i)));
-      a = { id: uid(), n, exam: id, student: me.id, order, opts, start: now }; db.attempts.push(a); save();
+      a = { id: uid(), n, exam: id, student: me.id, order, opts, start: now }; (old ? db.retakes : db.attempts).push(a); save();
     }
     const ends = [e.minutes > 0 ? a.start + e.minutes * 60000 : 0, c.close || 0].filter(Boolean);
     return {
@@ -322,11 +325,18 @@ const student = {
     };
   },
   away({ id, n }, me) {
-    const a = db.attempts.find(a => a.exam === id && a.student === me.id && !a.done);
+    const mine = x => x.exam === id && x.student === me.id && !x.done;
+    const a = db.retakes?.find(mine) || db.attempts.find(mine);
     if (a && +n > (a.away || 0)) { a.away = Math.min(+n, 999); save(); }
   },
   submit({ id, answers = {}, away }, me) {
-    const e = db.exams.find(e => e.id === id), a = db.attempts.find(a => a.exam === id && a.student === me.id);
+    const e = db.exams.find(e => e.id === id), mine = x => x.exam === id && x.student === me.id, r = db.retakes?.find(mine);
+    if (e && r) {
+      r.note = db.attempts.find(mine)?.note;
+      db.attempts = [...db.attempts.filter(x => !mine(x)), r];
+      db.retakes = db.retakes.filter(x => x !== r);
+    }
+    const a = db.attempts.find(mine);
     need(e && a, 'Chưa bắt đầu làm bài');
     if (!a.done) {
       Object.assign(a, { done: Date.now(), answers, away: Math.max(+away || 0, a.away || 0), score: grade(e, a.order, answers),
